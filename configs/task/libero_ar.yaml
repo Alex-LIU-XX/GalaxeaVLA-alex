@@ -4,7 +4,7 @@ defaults:
 - override /tokenizer: actioncodec
 - override /data: libero
 - _self_
-datastatics_path: /efm-nas/efm-nas/group-jt/dataset_stats_0520_b1k.json
+datastatics_path: data/stats/libero_stats.json
 model:
   pretrained_ckpt: OpenGalaxea/G05/g05-base/checkpoints/model_state_dict.pt
   use_torch_compile: false
