@@ -13,6 +13,7 @@ The wrapper supports both SwanLab API generations:
 from __future__ import annotations
 
 import inspect
+import os
 from typing import Any, Mapping
 
 import swanlab
@@ -28,6 +29,11 @@ def init_swanlab(
     config: Mapping[str, Any] | None = None,
 ):
     """Initialize SwanLab using the keyword names supported by the installed version."""
+    if mode == "online":
+        api_key = os.environ.get("SWANLAB_API_KEY")
+        if api_key:
+            swanlab.login(api_key=api_key, save=True)
+
     params = inspect.signature(swanlab.init).parameters
     kwargs: dict[str, Any] = {}
     if "experiment_name" in params:
@@ -40,10 +46,11 @@ def init_swanlab(
         kwargs["log_dir"] = logdir
     if "config" in params and config is not None:
         kwargs["config"] = config
+    if workspace:
+        kwargs["workspace"] = workspace
 
     return swanlab.init(
         project=project,
-        workspace=workspace,
         mode=mode,
         **kwargs,
     )
