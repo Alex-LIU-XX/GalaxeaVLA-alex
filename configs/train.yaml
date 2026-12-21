@@ -13,6 +13,9 @@ seed: 7
 
 use_fused_optimizer: False # fused=True for AdamW: single fused CUDA kernel for optimizer step
 resume_ckpt: null
+# Fail fast when a VLA checkpoint has unexpected/missing model keys. Set false
+# only for a deliberately partial/legacy checkpoint load.
+strict_weight_loading: true
 exp_name: "${oc.env:EXP_NAME, ${now:%Y-%m-%d_%H-%M-%S}}"
 output_dir: ${hydra:runtime.output_dir}
 

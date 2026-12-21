@@ -608,6 +608,7 @@ def finetune(cfg: DictConfig):
             extra_prefixes=["normalizer."],
             eval_mode=False,
             return_full_checkpoint=True,
+            strict=cfg.get("strict_weight_loading", False),
         )
     else:
         model: BasePolicy = instantiate(cfg.model.model_arch)

@@ -569,6 +569,7 @@ def load_model_from_checkpoint(
     use_meta_device: bool = False,
     eval_mode: bool = True,
     return_full_checkpoint: bool = False,
+    strict: bool = False,
 ):
     """Load a model and apply checkpoint weights, optionally using meta-device acceleration.
 
@@ -590,6 +591,9 @@ def load_model_from_checkpoint(
         use_meta_device: True enables the fast path; False falls back to legacy behavior
         eval_mode: True (default) calls model.eval() before returning; finetune passes False
         return_full_checkpoint: True also returns the full checkpoint dict for optimizer state
+        strict: If True, fail when the checkpoint has truly missing, unexpected, or
+            unhandled shape-mismatched model keys. Intentional partial loads reported
+            by ``partial_loaded_keys`` are still handled by the loader.
 
     Returns:
         eval_mode=True: nn.Module, already .eval(), with weights on device
@@ -638,11 +642,12 @@ def load_model_from_checkpoint(
         if token_row_remap is not None:
             load_config["token_row_remap"] = token_row_remap
 
-    load_state_dict_safely(
+    load_info = load_state_dict_safely(
         model,
         state_dict,
         extra_prefixes=extra_prefixes,
         load_config=load_config,
+        return_info=True,
     )
 
     # After the VLA checkpoint is loaded, replay submodules that still have meta
@@ -651,12 +656,12 @@ def load_model_from_checkpoint(
     # skipped automatically, avoiding overwriting correctly resized embeddings with
     # pretrained weights from the old vocab size.
     if use_meta_device and deferred_loads:
-        for module, sd, strict, kwargs in deferred_loads:
+        for module, sd, deferred_strict, kwargs in deferred_loads:
             has_meta = any(
                 p.is_meta for p in itertools.chain(module.parameters(), module.buffers())
             )
             if has_meta:
-                module.load_state_dict(sd, strict=strict, assign=True, **kwargs)
+                module.load_state_dict(sd, strict=deferred_strict, assign=True, **kwargs)
 
     # Fail fast: remaining meta parameters mean the checkpoint lacks weights for new
     # modules. Continuing to .to(device) will crash with NotImplementedError: Cannot
@@ -686,6 +691,39 @@ def load_model_from_checkpoint(
             f"(e.g. proprio_encoder=mlp, use_qk_norm=true) — override in task yaml\n"
             f"  3. OR pass use_meta_device=False to fall back to default init for "
             f"missing keys (slower load, larger CPU peak)"
+        )
+
+    if strict:
+        missing_keys = list(load_info.get("truly_missing") or [])
+        unexpected_keys = list(load_info.get("unexpected_keys") or [])
+        partial_keys = set(load_info.get("partial_loaded_keys") or [])
+        mismatched_keys = [
+            item
+            for item in (load_info.get("mismatched_keys") or [])
+            if item[0] not in partial_keys
+        ]
+        if missing_keys or unexpected_keys or mismatched_keys:
+            details: List[str] = []
+            if missing_keys:
+                details.append(
+                    f"missing ({len(missing_keys)}): {missing_keys[:10]}"
+                )
+            if unexpected_keys:
+                details.append(
+                    f"unexpected ({len(unexpected_keys)}): {unexpected_keys[:10]}"
+                )
+            if mismatched_keys:
+                details.append(
+                    f"unhandled shape mismatch ({len(mismatched_keys)}): "
+                    f"{[item[0] for item in mismatched_keys[:10]]}"
+                )
+            raise RuntimeError(
+                "Strict checkpoint load failed for "
+                f"{ckpt_path}: " + "; ".join(details)
+            )
+        logger.info(
+            "Strict checkpoint load passed: no missing, unexpected, or unhandled "
+            "shape-mismatched model keys"
         )
 
     # Buffers with persistent=False, such as siglip position_ids, are not in the
