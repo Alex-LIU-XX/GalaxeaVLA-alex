@@ -7,10 +7,14 @@ from pathlib import Path
 from typing import Sequence
 
 QWEN35_2B_BASE_REPO_ID = "Qwen/Qwen3.5-2B-Base"
+QWEN35_08B_REPO_ID = "Qwen/Qwen3.5-0.8B"
+QWEN35_08B_BASE_REPO_ID = "Qwen/Qwen3.5-0.8B-Base"
 
 _MODEL_REPO_ALIASES = {
     "qwen/qwen3.5-2b-base": QWEN35_2B_BASE_REPO_ID,
     "qwen/qwen3.5-2b": "Qwen/Qwen3.5-2B",
+    "qwen/qwen3.5-0.8b": QWEN35_08B_REPO_ID,
+    "qwen/qwen3.5-0.8b-base": QWEN35_08B_BASE_REPO_ID,
 }
 
 _LOCAL_PREFIXES = {

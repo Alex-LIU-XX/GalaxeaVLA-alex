@@ -1,0 +1,29 @@
+# G0.5 Qwen3.5-0.8B VLA model config.
+# Inherits g05 and only overrides the backbone dimensions of Qwen3.5-0.8B:
+#   VLM   : hidden 1024, intermediate 3584 (24 layers / 8 heads / 2 KV heads stay)
+#   Vision: depth 12, hidden 768, heads 12, intermediate 3072, out_hidden 1024
+# The action expert is intentionally unchanged (hidden 1024 already matches).
+# Usage: model=g05_qwen35_0_8b, or override /model in a task config.
+# Override model.model_arch.pretrained_model_path for a different weights location.
+defaults:
+  - g05
+  - _self_
+
+# No G05-base checkpoint exists for the 0.8B backbone; initialize VLM/vision
+# from the Qwen3.5-0.8B pretrained weights instead.
+pretrained_ckpt: null
+
+model_arch:
+  pretrained_model_path: /mnt/shared/models/Qwen3.5-0.8B
+  # Qwen3.5 tokenizers are shared across model sizes. This base processor matches
+  # eos_token_id=248044 (<|endoftext|>); override if you have a dedicated copy.
+  hf_processor_path: checkpoints/qwen3_5_2b_base_processor
+  vlm:
+    hidden_size: 1024
+    intermediate_size: 3584
+  vision:
+    depth: 12
+    hidden_size: 768
+    num_heads: 12
+    intermediate_size: 3072
+    out_hidden_size: 1024

@@ -15,6 +15,26 @@ graph LR
 - `configs/data/<task>.yaml` 是该 task 的完整数据入口，不再拆成 mixture 和 embodiment 子目录
 - 共享 `parts_meta` / `merge_spec` layout 位于 `configs/data/parts_meta/`，由 `action_state_merger` 引用
 
+## 模型骨干变体
+
+- `configs/model/g05.yaml`：默认 Qwen3.5-2B 骨干。
+- `configs/model/g05_qwen35_0_8b.yaml`：Qwen3.5-0.8B 骨干（VLM hidden 1024 / intermediate 3584，vision 12 层 / hidden 768 / out_hidden 1024）。它继承 `g05`，动作专家、词表、MRoPE 与 Qwen3.5 processor 保持不变。
+
+通过 Hydra 的 `model` 组选择 0.8B 骨干：
+
+```bash
+python tools/resolve_config.py libero model=g05_qwen35_0_8b --key model.model_arch
+bash scripts/run/finetune.sh 1 libero model=g05_qwen35_0_8b
+```
+
+0.8B 配置从 `model.model_arch.pretrained_model_path` 初始化 VLM/vision，并把 `model.pretrained_ckpt` 置为 `null`。如果 task 配置显式覆盖了 `model.pretrained_ckpt`（例如 `libero_ar`），需要在命令行一起置空：
+
+```bash
+bash scripts/run/finetune.sh 1 libero_ar model=g05_qwen35_0_8b model.pretrained_ckpt=null
+```
+
+权重目录可用 `model.model_arch.pretrained_model_path=/path/to/Qwen3.5-0.8B` 覆盖，也可以填 Hugging Face 仓库名（如 `Qwen/Qwen3.5-0.8B-Base`）。
+
 ## 想改 X -> 改哪
 
 | 想改什么 | 改哪个文件 | 字段 |
@@ -29,6 +49,7 @@ graph LR
 | action tokenizer 默认 | `configs/tokenizer/actioncodec.yaml` | `vq_config` |
 | task tokenizer 差异 | `configs/task/<task>.yaml` | `tokenizer.vq_config` |
 | 模型架构默认 | `configs/model/g05.yaml` | `model_arch` |
+| Qwen3.5-0.8B 骨干 | `configs/model/g05_qwen35_0_8b.yaml` | `model_arch` |
 | eval 频率 / 输出目录 | `configs/train.yaml` 或命令行 | `eval_steps` / `exp_name` |
 
 命令行临时覆盖任何字段：

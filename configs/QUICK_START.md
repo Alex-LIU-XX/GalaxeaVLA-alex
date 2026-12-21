@@ -15,6 +15,26 @@ graph LR
 - `configs/data/<task>.yaml` is the complete data entry for that task. It is no longer split into mixture and embodiment subdirectories.
 - Shared `parts_meta` / `merge_spec` layouts live under `configs/data/parts_meta/` and are referenced by `action_state_merger`.
 
+## Model Backbone Variants
+
+- `configs/model/g05.yaml`: default Qwen3.5-2B backbone.
+- `configs/model/g05_qwen35_0_8b.yaml`: Qwen3.5-0.8B backbone (VLM hidden 1024 / intermediate 3584, vision 12 layers / hidden 768 / out_hidden 1024). It inherits `g05`; the action expert, vocab, MRoPE and Qwen3.5 processor stay unchanged.
+
+Select the 0.8B backbone with Hydra's `model` group:
+
+```bash
+python tools/resolve_config.py libero model=g05_qwen35_0_8b --key model.model_arch
+bash scripts/run/finetune.sh 1 libero model=g05_qwen35_0_8b
+```
+
+The 0.8B config initializes VLM/vision from `model.model_arch.pretrained_model_path` and sets `model.pretrained_ckpt=null`. If a task config overrides `model.pretrained_ckpt` (for example `libero_ar`), null it on the command line too:
+
+```bash
+bash scripts/run/finetune.sh 1 libero_ar model=g05_qwen35_0_8b model.pretrained_ckpt=null
+```
+
+Override the weights location with `model.model_arch.pretrained_model_path=/path/to/Qwen3.5-0.8B` (or a Hugging Face repo id such as `Qwen/Qwen3.5-0.8B-Base`).
+
 ## Where To Change Things
 
 | Goal | File | Field |
@@ -29,6 +49,7 @@ graph LR
 | Action tokenizer defaults | `configs/tokenizer/actioncodec.yaml` | `vq_config` |
 | Task tokenizer differences | `configs/task/<task>.yaml` | `tokenizer.vq_config` |
 | Model architecture defaults | `configs/model/g05.yaml` | `model_arch` |
+| Qwen3.5-0.8B backbone | `configs/model/g05_qwen35_0_8b.yaml` | `model_arch` |
 | Eval frequency / output directory | `configs/train.yaml` or CLI | `eval_steps` / `exp_name` |
 
 Temporary CLI override example:
