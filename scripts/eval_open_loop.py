@@ -158,9 +158,14 @@ def evaluate_single_dataset(
     eval_end_frame = int(all_ep_to[last_eval_ep]) - frame_offset
 
     num_eval_batches = (eval_end_frame + cfg.batch_size_val - 1) // cfg.batch_size_val
+    max_eval_batches = cfg.get("max_eval_batches", None)
+    if max_eval_batches is not None:
+        max_eval_batches = int(max_eval_batches)
+        if max_eval_batches > 0:
+            num_eval_batches = min(num_eval_batches, max_eval_batches)
     logger.info(
         f"eval_end_frame={eval_end_frame}, num_eval_batches={num_eval_batches}, "
-        f"total_dataloader_batches={len(dataloader)}"
+        f"max_eval_batches={max_eval_batches}, total_dataloader_batches={len(dataloader)}"
     )
 
     # ==================== Inference loop ====================
@@ -199,6 +204,12 @@ def evaluate_single_dataset(
                 batch = policy.predict_action(batch)
             batch = dict_apply(batch, lambda x: x.cpu() if isinstance(x, torch.Tensor) else x)
 
+            # Current G05 inference returns "ar_action"; older eval code and the
+            # processor use "action_ar". Keep both names consistent before metrics
+            # and postprocess so AR accuracy/visualization are not silently dropped.
+            if "action_ar" not in batch and isinstance(batch.get("ar_action"), torch.Tensor):
+                batch["action_ar"] = batch["ar_action"]
+
             # ---- Metrics in normalized space (before postprocess/denorm) ----
             # Metrics must be computed before postprocess because postprocess denormalizes
             # the actions and splits them into per-body-part dicts, losing the flat tensor.
@@ -207,21 +218,24 @@ def evaluate_single_dataset(
             all_metrics["rollout/ar_action_token_acc"].append(
                 to_scalar(batch.get("action_accuracy", -1.0))
             )
-            all_metrics["rollout/ar_action_l1"].append(to_scalar(batch.get("action_l1_loss", -1.0)))
 
             # Shared mask for AR and FM metrics
             action_dim_is_pad = batch["action_dim_is_pad"].bool()  # (B, D)
             valid_dim_mask = (~action_dim_is_pad).unsqueeze(1).expand_as(action_gt)
             num_valid = valid_dim_mask.sum().clamp(min=1)
 
-            # AR action accuracy (normalized space, threshold-based, same as FM)
+            # AR action accuracy/L1 (normalized space, computed from the actual AR
+            # prediction so it does not depend on an optional model-side metric key).
             ar_action_pred = batch.get("action_ar")
             if isinstance(ar_action_pred, torch.Tensor) and ar_action_pred.shape == action_gt.shape:
                 ar_diff = torch.abs(ar_action_pred - action_gt)
                 ar_acc = ((ar_diff < 1 / 256) & valid_dim_mask).sum().float() / num_valid.float()
+                ar_l1 = ar_diff.masked_select(valid_dim_mask).sum() / num_valid.float()
                 all_metrics["rollout/ar_action_acc"].append(ar_acc.item())
+                all_metrics["rollout/ar_action_l1"].append(ar_l1.item())
             else:
                 all_metrics["rollout/ar_action_acc"].append(-1.0)
+                all_metrics["rollout/ar_action_l1"].append(-1.0)
 
             # FM metrics (mask out padded action dims for mixture training)
             action_pred = batch["action"]  # (B, T, D)
@@ -310,7 +324,7 @@ def evaluate_single_dataset(
             pd_batch = processor.postprocess(pd_batch)
             pd_actions.append(dict_apply(pd_batch["action"], _to_np))
 
-        if (i + 1) * cfg.batch_size_val >= eval_end_frame:
+        if i + 1 >= num_eval_batches:
             break
 
     # ==================== Per-episode visualization ====================
