@@ -1,0 +1,119 @@
+# @package _global_
+# G0.5 (2B base) AR-only fine-tune on RoboTwin 2.0 clean (50 tasks).
+# Target: 1 node x 8 H200, per-GPU batch 8 (global batch 64), 20k optimizer steps.
+#
+# Differences vs configs/task/robotwin.yaml:
+#   - absolute shared-storage paths for DLC (model / data / stats / tokenizer);
+#   - merged 50-task LeRobot v3 dataset view `lerobot/clean_50task_g05` (same data;
+#     meta/info.json trimmed to the columns actually present in parquet);
+#   - 20k steps instead of 2 epochs, 5k checkpoint interval, SwanLab online logging;
+#   - AR-only: FM and the continuous action head are disabled
+#     (discrete_action=true, continuous_action=false, fm.joint_training=false,
+#      fm.fm_weight=0, ar.ce_weight=1.0);
+#   - full AdamW (no 8-bit optimizer) and no VLM gradient checkpointing on H200.
+defaults:
+- override /model: g05
+- override /tokenizer: actioncodec
+- override /data: robotwin
+- _self_
+
+datastatics_path: /mnt/shared/datasets/robotwin/robotwin_stats.json
+batch_size_val: 1
+checkpointing_steps: 5000
+eval_steps: 100000
+
+data:
+  embodiment_datasets:
+    robotwin:
+      dataset_groups:
+      - weight: 1.0
+        dataset_dirs:
+        - /mnt/shared/datasets/robotwin/lerobot/clean_50task_g05
+
+logger:
+  type: swanlab
+  mode: online
+  project: g05
+  workspace: ${oc.env:SWANLAB_WORKSPACE,}
+
+model:
+  pretrained_ckpt: /mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt
+  use_torch_compile: false
+  use_8bit_optimizer: false
+  batch_size: 8
+  max_epochs: null
+  max_steps: 20000
+  learning_rate: 1.0e-05
+  backbone_lr_multiplier: 1.0
+  weight_decay: 0.01
+  betas:
+  - 0.9
+  - 0.95
+  warmup_steps: 500
+  num_workers: 8
+  find_unused_parameters: true
+  model_arch:
+    position_ids_type: pi0fast
+    hf_processor_path: /mnt/shared/models/G05/qwen3_5_2b_base_processor
+    action_position_offset: null
+    ae_vlm_condition_mode: cross_attn_only
+    checkpoint_joint: false
+    checkpoint_vision: true
+    checkpoint_vlm: false
+    checkpoint_action_expert: false
+    action_dim: 20
+    proprio_dim: 20
+    discrete_action: true
+    continuous_action: false
+    predict_cot: false
+    fm:
+      joint_training: false
+      fm_weight: 0.0
+      num_flow_samples: 1
+    ar:
+      ce_weight: 1.0
+      block_wise_autoregressive: false
+  processor:
+    num_output_cameras: 3
+    num_input_cameras: 3
+    camera_size_config:
+      exterior:
+      - 256
+      - 256
+      wrist_left:
+      - 256
+      - 256
+      wrist_right:
+      - 256
+      - 256
+    norm_default_mode: q01/q99
+    vlm_input_action_norm_default_mode: null
+    vlm_input_action_norm_exception_mode: null
+    tokenizer_params:
+      local_files_only: true
+    action_state_merger:
+      _target_: g05.data_processor.transforms.action_state_merger.GroupedPaddingMerger
+      max_action_shape_meta: ${oc.load:configs/data/parts_meta/dual_arm_grouped_0409.yaml,parts_meta}
+      max_state_shape_meta: ${oc.load:configs/data/parts_meta/dual_arm_grouped_0409.yaml,parts_meta}
+      merge_spec: ${oc.load:configs/data/parts_meta/dual_arm_grouped_0409.yaml,merge_spec}
+      merge: true
+
+tokenizer:
+  vq_config:
+    ckpt_dir: /mnt/shared/models/G05/action_tokenizer.pt
+    block_wise_autoregressive: false
+    model_arch:
+      codebook_size: 4096
+    num_residuals: 2
+    rule_based_key_patterns:
+    - gripper
+    rule_based_binarize_threshold: 0.0
+    use_group_markers: true
+    group_order_shuffle: false
+    absent_key_fill_value: -100.0
+    dropout_noop_parts: false
+    parts_meta:
+      left_control: 9
+      left_gripper: 1
+      right_control: 9
+      right_gripper: 1
