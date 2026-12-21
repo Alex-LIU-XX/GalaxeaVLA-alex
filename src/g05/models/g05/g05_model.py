@@ -556,22 +556,24 @@ class G05Model(nn.Module):
         else:
             ce_loss, overall_accuracy, action_accuracy, cot_accuracy = None, 0.0, 0.0, 0.0
         # 5. FM loss delegated to fm_helper; time sampling happens inside the helper.
-        # Pre-slice the prefix so FM helper does not need to know split_index.
-        vlm_kv_prefix = [(k[:, :, :split_index], v[:, :, :split_index]) for k, v in vlm_kv]
-        fm_loss = self.fm_helper.train_step(
-            self,
-            vlm_kv_prefix,
-            attention_mask[:, :split_index],
-            position_ids[:, :split_index],
-            actions,
-            action_pad_masks,
-            action_dim_is_pad,
-            dtype,
-            embodiment_types=kwargs.get("embodiment_types"),
-        )
-        # Mask FM loss for VLM-only batches
-        if not continuous_action:
-            fm_loss = fm_loss * 0
+        # AR-only configs have no FM objective, so avoid the whole action-expert
+        # forward/backward instead of computing it and multiplying by zero.
+        if continuous_action:
+            # Pre-slice the prefix so FM helper does not need to know split_index.
+            vlm_kv_prefix = [(k[:, :, :split_index], v[:, :, :split_index]) for k, v in vlm_kv]
+            fm_loss = self.fm_helper.train_step(
+                self,
+                vlm_kv_prefix,
+                attention_mask[:, :split_index],
+                position_ids[:, :split_index],
+                actions,
+                action_pad_masks,
+                action_dim_is_pad,
+                dtype,
+                embodiment_types=kwargs.get("embodiment_types"),
+            )
+        else:
+            fm_loss = actions.new_zeros(())
         if skip_ce_loss:
             return {"fm_loss": fm_loss}
         return {
