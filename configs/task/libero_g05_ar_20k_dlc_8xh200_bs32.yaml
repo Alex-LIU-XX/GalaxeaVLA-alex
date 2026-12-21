@@ -1,14 +1,16 @@
 # @package _global_
 # G0.5 (2B base) AR-only fine-tune on LIBERO.
-# Target: 1 node x 8 H200, per-GPU batch 8 (global batch 64), 20k optimizer steps.
+# Target: 1 node x 8 H200, per-GPU batch 32 (global batch 256), 20k optimizer steps.
 #
 # Differences vs configs/task/libero_ar.yaml:
 #   - absolute shared-storage paths for DLC (model / data / stats / tokenizer);
-#   - 20k steps, 5k checkpoint interval, SwanLab online logging;
+#   - 20k steps, 10k checkpoint interval (step_10000.pt and step_20000.pt),
+#     SwanLab online logging;
 #   - AR-only: FM and the continuous action head are disabled
 #     (discrete_action=true, continuous_action=false, fm.joint_training=false,
 #      fm.fm_weight=0, ar.ce_weight=1.0);
-#   - full AdamW (no 8-bit optimizer) and no VLM gradient checkpointing on H200.
+#   - full AdamW (no 8-bit optimizer); VLM gradient checkpointing kept on to
+#     fit per-GPU batch 32 on H200.
 defaults:
 - override /model: g05
 - override /tokenizer: actioncodec
@@ -17,7 +19,7 @@ defaults:
 
 datastatics_path: /mnt/shared/datasets/G05-LIBERO-Dataset/libero_stats.json
 batch_size_val: 1
-checkpointing_steps: 5000
+checkpointing_steps: 10000  # save at 10k and 20k
 eval_steps: 100000
 
 data:
@@ -35,13 +37,14 @@ logger:
   type: swanlab
   mode: online
   project: g05
-  workspace: ${oc.env:SWANLAB_WORKSPACE,}
+  experiment_name: ${oc.env:EXP_NAME,libero_g05_ar_20k_bs32}
+  workspace: ${oc.env:SWANLAB_WORKSPACE,""}
 
 model:
   pretrained_ckpt: /mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt
   use_torch_compile: false
   use_8bit_optimizer: false
-  batch_size: 8
+  batch_size: 32
   max_epochs: null
   max_steps: 20000
   learning_rate: 1.0e-05
@@ -58,7 +61,7 @@ model:
     hf_processor_path: /mnt/shared/models/G05/qwen3_5_2b_base_processor
     checkpoint_joint: false
     checkpoint_vision: true
-    checkpoint_vlm: false
+    checkpoint_vlm: true
     checkpoint_action_expert: false
     # Match the g05-base pretraining layout. LIBERO's missing left/lower-body
     # groups are padded and then omitted from AR targets as no-op parts.

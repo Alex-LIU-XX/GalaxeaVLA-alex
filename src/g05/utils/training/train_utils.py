@@ -675,38 +675,46 @@ def init_experiment_tracker(cfg: DictConfig, accelerator: Accelerator, output_di
         else str(output_dir / "wandb")
     )
 
-    init_kwargs = {}
-
     if tracker_type == "swanlab":
-        init_kwargs["swanlab"] = {
-            "workspace": cfg.logger.workspace,
-            "experiment_name": experiment_name,
-            "logdir": dir,
-            "mode": cfg.logger.mode,
-        }
-    elif tracker_type == "wandb":
-        init_kwargs["wandb"] = {
-            "name": experiment_name,
-            "dir": dir,
-            "mode": cfg.logger.mode,
-        }
-        # For wandb, workspace field is entity
-        if cfg.logger.workspace:
-            init_kwargs["wandb"]["entity"] = cfg.logger.workspace
-    elif tracker_type is None:
-        logger.info("Logger disabled (type=none)")
-        return tracker_type
-    else:
-        raise ValueError(
-            f"Unsupported logger type: {tracker_type}. Choose 'swanlab', 'wandb', or 'none'."
-        )
+        # Call SwanLab directly (main process only) so the training code has
+        # auditable swanlab.init / log / finish call sites.
+        if accelerator.is_main_process:
+            from g05.utils.training.swanlab_native import init_swanlab
 
-    accelerator.init_trackers(
-        project_name=project_name,
-        config=OmegaConf.to_container(cfg, resolve=True),
-        init_kwargs=init_kwargs,
-    )
-    logger.info(f"Initialized {tracker_type} tracker")
+            init_swanlab(
+                project=project_name,
+                experiment_name=experiment_name,
+                workspace=cfg.logger.workspace,
+                logdir=dir,
+                mode=cfg.logger.mode,
+                config=OmegaConf.to_container(cfg, resolve=True),
+            )
+        logger.info("Initialized swanlab tracker (native)")
+    else:
+        init_kwargs = {}
+        if tracker_type == "wandb":
+            init_kwargs["wandb"] = {
+                "name": experiment_name,
+                "dir": dir,
+                "mode": cfg.logger.mode,
+            }
+            # For wandb, workspace field is entity
+            if cfg.logger.workspace:
+                init_kwargs["wandb"]["entity"] = cfg.logger.workspace
+        elif tracker_type is None:
+            logger.info("Logger disabled (type=none)")
+            return tracker_type
+        else:
+            raise ValueError(
+                f"Unsupported logger type: {tracker_type}. Choose 'swanlab', 'wandb', or 'none'."
+            )
+
+        accelerator.init_trackers(
+            project_name=project_name,
+            config=OmegaConf.to_container(cfg, resolve=True),
+            init_kwargs=init_kwargs,
+        )
+        logger.info(f"Initialized {tracker_type} tracker")
 
     # Save git diff of Python files for code tracing
     if tracker_type == "wandb" and accelerator.is_main_process:

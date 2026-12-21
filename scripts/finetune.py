@@ -1331,7 +1331,13 @@ def finetune(cfg: DictConfig):
                         if global_monitor is not None:
                             log_dict.update(global_monitor.get_metrics())
 
-                        accelerator.log(log_dict, step=step)
+                        if tracker_type == "swanlab":
+                            if accelerator.is_main_process:
+                                from g05.utils.training.swanlab_native import log_swanlab
+
+                                log_swanlab(log_dict, step=step)
+                        else:
+                            accelerator.log(log_dict, step=step)
 
                 # Periodic sync to catch CUDA errors early
                 if step > 0 and (step % 1000) == 0:
@@ -1390,6 +1396,10 @@ def finetune(cfg: DictConfig):
             )
         )
     accelerator.end_training()
+    if tracker_type == "swanlab" and accelerator.is_main_process:
+        from g05.utils.training.swanlab_native import finish_swanlab
+
+        finish_swanlab()
 
 
 if __name__ == "__main__":
