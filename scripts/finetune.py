@@ -1381,6 +1381,14 @@ def finetune(cfg: DictConfig):
         )
 
     accelerator.wait_for_everyone()
+    if torch.cuda.is_available():
+        logger.info(
+            "Peak GPU memory: allocated=%.2f GiB reserved=%.2f GiB"
+            % (
+                torch.cuda.max_memory_allocated() / (1024 ** 3),
+                torch.cuda.max_memory_reserved() / (1024 ** 3),
+            )
+        )
     accelerator.end_training()
 
 
