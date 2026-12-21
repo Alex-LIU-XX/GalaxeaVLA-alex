@@ -7,6 +7,7 @@ entry-point scripts lean.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from datetime import datetime
@@ -155,14 +156,34 @@ def _register_hydra_builtin_resolvers() -> None:
 
 
 def load_config_from_run_dir(run_dir: Path, ckpt_path: str, overrides: list[str]) -> DictConfig:
-    """Load config from a run directory's .hydra/config.yaml and patch Hydra-specific interpolations."""
+    """Load config from the resolved snapshot, falling back to .hydra/config.yaml.
+
+    New training runs write ``effective_config.json`` / ``effective_config.yaml``.
+    Those snapshots contain the fully resolved config, including copied tokenizer
+    and processor sidecar paths; preferring them avoids unresolved interpolations
+    in Hydra's pre-resolution ``.hydra/config.yaml``. Legacy run directories keep
+    working through the fallback.
+    """
     _CYAN = "\033[36m"
     _GREEN = "\033[32m"
     _YELLOW = "\033[33m"
     _RESET = "\033[0m"
 
-    logger.info(f"{_CYAN}📂 Loading config from {run_dir / '.hydra' / 'config.yaml'}{_RESET}")
-    cfg = OmegaConf.load(run_dir / ".hydra" / "config.yaml")
+    effective_json = run_dir / "effective_config.json"
+    effective_yaml = run_dir / "effective_config.yaml"
+    if effective_json.is_file():
+        logger.info(f"{_CYAN}📂 Loading effective config from {effective_json}{_RESET}")
+        try:
+            cfg = OmegaConf.create(json.loads(effective_json.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning(f"Failed to read {effective_json}: {exc}; falling back to .hydra")
+            cfg = OmegaConf.load(run_dir / ".hydra" / "config.yaml")
+    elif effective_yaml.is_file():
+        logger.info(f"{_CYAN}📂 Loading effective config from {effective_yaml}{_RESET}")
+        cfg = OmegaConf.load(effective_yaml)
+    else:
+        logger.info(f"{_CYAN}📂 Loading legacy config from {run_dir / '.hydra' / 'config.yaml'}{_RESET}")
+        cfg = OmegaConf.load(run_dir / ".hydra" / "config.yaml")
     OmegaConf.set_struct(cfg, False)
     _patch_g05_compat(cfg)
 

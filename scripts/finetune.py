@@ -78,6 +78,39 @@ EVAL_TOKENIZER_FIRST_BATCH = True
 # Initialize Accelerator Logger
 logger = get_logger(__name__)
 
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write a small text artifact atomically next to its final location."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f".{path.name}.tmp")
+    tmp_path.write_text(text, encoding="utf-8")
+    os.replace(tmp_path, path)
+
+
+def _snapshot_effective_config(
+    cfg: DictConfig,
+    output_dir: Path,
+    accelerator: Accelerator,
+    label: str = "final",
+) -> None:
+    """Persist the resolved runtime config (JSON + YAML) for traceability."""
+    if not accelerator.is_main_process:
+        return
+    try:
+        cfg_json = OmegaConf.to_container(cfg, resolve=True)
+        _atomic_write_text(
+            output_dir / "effective_config.json",
+            json.dumps(cfg_json, indent=2, default=str) + "\n",
+        )
+        _atomic_write_text(
+            output_dir / "effective_config.yaml",
+            OmegaConf.to_yaml(cfg, resolve=True),
+        )
+        logger.info(f"Saved {label} effective config snapshot to {output_dir}")
+    except Exception as exc:  # noqa: BLE001
+        logger.error(f"Failed to save effective config snapshot: {exc}")
+        raise
+
 require_version("datasets==3.6.0", "To fix: uv pip install datasets==3.6.0")
 
 # Sane Defaults
@@ -462,7 +495,15 @@ def finetune(cfg: DictConfig):
         logger.info(
             "[Dry Run] Training 1 step + 1 eval step, only log files will be saved (no checkpoints/tokenizer)"
         )
+    if not os.environ.get("G05_OUTPUT_DIR"):
+        raise RuntimeError(
+            "G05_OUTPUT_DIR is not set. Training output must not fall back to a repo-local/None path."
+        )
     output_dir = Path(cfg.output_dir)
+    # Persist an early snapshot so failures during model initialization still
+    # leave the resolved configuration on disk; the final one is refreshed after
+    # tokenizer/processor sidecars are copied below.
+    _snapshot_effective_config(cfg, output_dir, accelerator, label="initial")
     # Two-channel file logging strategy (main process only):
     #   1. log_box output  → written directly by log_box.py via set_log_file,
     #      using inner_width=200 (no ellipsis truncation).
@@ -525,8 +566,7 @@ def finetune(cfg: DictConfig):
             copy_hf_processor_files(_pretrained_path, output_dir / "hf_processor")
     accelerator.wait_for_everyone()
 
-    cfg_json = OmegaConf.to_container(cfg, resolve=True)
-    cfg_json = json.dumps(cfg_json, indent=2)
+    _snapshot_effective_config(cfg, output_dir, accelerator, label="final")
     logger.info(f"Output directory: {output_dir}")
 
     # ── Box 1: Run Configuration ─────────────────────────────────────

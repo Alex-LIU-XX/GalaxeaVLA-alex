@@ -1,4 +1,5 @@
 import math
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, List, Callable, Optional
@@ -104,6 +105,24 @@ def _hydra_resolver(key: str) -> str:
     return f"${{hydra.{key}}}"
 
 
+_OC_ENV_UNSET = object()
+
+
+def _oc_env(var: str, default: Any = _OC_ENV_UNSET) -> Any:
+    """Read an environment variable, failing fast when a required one is absent.
+
+    This replaces the previous ``lambda var, default=None: os.environ.get(...)``
+    implementation, which silently returned ``None`` for an unset variable and
+    could turn a missing ``G05_OUTPUT_DIR`` into a literal ``None/`` output path.
+    An explicit second resolver argument keeps the usual optional behaviour.
+    """
+    if var in os.environ:
+        return os.environ[var]
+    if default is _OC_ENV_UNSET:
+        raise KeyError(f"Required environment variable '{var}' is not set")
+    return default
+
+
 def register_default_resolvers() -> None:
     """
     Register all resolvers commonly used across entrypoints.
@@ -123,5 +142,5 @@ def register_default_resolvers() -> None:
     _register("max_state_dim", max_state_dim)
     _register("obs_image_steps", _get_obs_image_steps)
     _register("now", lambda pattern: datetime.now().strftime(pattern))
-    _register("oc.env", lambda var, default=None: __import__("os").environ.get(var, default))
+    _register("oc.env", _oc_env)
     _register("hydra", _hydra_resolver)
