@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>G0.5 CoT 标签可视化</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #1f2328;
+    --muted: #57606a;
+    --line: #d0d7de;
+    --cond: #dbeafe;
+    --cond-ink: #1e40af;
+    --prompt: #eef2ff;
+    --prompt-ink: #3730a3;
+    --cot: #dcfce7;
+    --cot-ink: #166534;
+    --action: #ffedd5;
+    --action-ink: #9a3412;
+    --special: #f3e8ff;
+    --special-ink: #6b21a8;
+    --mask: #e5e7eb;
+    --mask-ink: #374151;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 28px; }
+  h2 { margin-top: 34px; font-size: 20px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  h3 { margin-top: 0; font-size: 17px; }
+  .subtitle { color: var(--muted); margin: 0 0 18px; }
+  .note {
+    background: #fff8c5;
+    border: 1px solid #d4a72c;
+    border-radius: 8px;
+    padding: 12px 14px;
+    color: #4d2d00;
+    margin: 16px 0 22px;
+  }
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    align-items: stretch;
+    margin: 14px 0;
+  }
+  .flow .node {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    position: relative;
+    min-height: 76px;
+  }
+  .flow .node:not(:last-child)::after {
+    content: "→";
+    position: absolute;
+    right: -15px;
+    top: 28px;
+    color: var(--muted);
+    font-weight: 700;
+    z-index: 2;
+  }
+  .flow .k { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
+  .flow code { font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) {
+    .grid2, .flow { grid-template-columns: 1fr; }
+    .flow .node:not(:last-child)::after { content: "↓"; right: 12px; top: auto; bottom: -18px; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    margin: 14px 0;
+    box-shadow: 0 1px 2px rgba(0,0,0,.03);
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 18px; }
+  .legend span {
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    border: 1px solid rgba(0,0,0,.06);
+  }
+  .seg {
+    display: inline-block;
+    padding: 4px 7px;
+    margin: 3px 2px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    border: 1px solid rgba(0,0,0,.08);
+    white-space: normal;
+  }
+  .cond { background: var(--cond); color: var(--cond-ink); }
+  .prompt { background: var(--prompt); color: var(--prompt-ink); border-style: dashed; }
+  .cot { background: var(--cot); color: var(--cot-ink); }
+  .action { background: var(--action); color: var(--action-ink); }
+  .special { background: var(--special); color: var(--special-ink); }
+  .mask { background: var(--mask); color: var(--mask-ink); }
+  .strip { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; background: #fbfdff; }
+  .strip-label { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  code, pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #f3f4f6;
+    border-radius: 5px;
+  }
+  code { padding: 1px 5px; font-size: 0.92em; }
+  pre { padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; background: var(--card); }
+  th, td { text-align: left; border: 1px solid var(--line); padding: 8px 10px; vertical-align: top; font-size: 13px; }
+  th { background: #f6f8fa; }
+  .small { font-size: 12px; color: var(--muted); }
+  .target { background: var(--cot); color: var(--cot-ink); }
+  .target-action { background: var(--action); color: var(--action-ink); }
+  .target-special { background: var(--special); color: var(--special-ink); }
+</style>
+</head>
+<body>
+<main>
+  <h1>G0.5 CoT 标签可视化（示意）</h1>
+  <p class="subtitle">从 LeRobot 帧索引 → <code>meta/tasks.parquet</code> → 字段 → SamplesBuilder 模板 → labels</p>
+
+  <div class="note">
+    本机可用的 LIBERO 数据集没有 CoT 标注字段；下面的示例使用仓库实际
+    <code>SamplesBuilder</code> / <code>BBoxCoTBuilder</code> / <code>Trace2DCoTBuilder</code>
+    的 formatter，用合成标注生成。格式与代码一致，数值是假数据，不代表某个真实机器人 episode。
+  </div>
+
+  <h2>1. CoT 标签从哪里来</h2>
+  <div class="flow">
+    <div class="node"><span class="k">帧 parquet 的整数列</span><code>atomic_task_index</code><br><code>action_hint_index</code><br><code>bbox_index</code> / <code>2d_trace_index</code></div>
+    <div class="node"><span class="k">查标注表</span><code>meta/tasks.parquet</code><br><span class="small">index=标注文本，task_index=整数索引</span></div>
+    <div class="node"><span class="k">解码到 item</span><code>atomic_task</code><br><code>action_hint</code><br><code>bbox</code> / <code>trace_2d</code></div>
+    <div class="node"><span class="k">填模板</span><code>SamplesBuilder.build()</code><br><span class="small">prompt + EOC + CoT text + Action:</span></div>
+    <div class="node"><span class="k">变成监督</span><code>labels</code><br><span class="small">EOC 前的 prompt 为 -100；CoT 后为 token ids</span></div>
+  </div>
+
+  <h2>2. 一条序列里谁算 loss</h2>
+  <div class="legend">
+    <span class="cond">条件输入（label=-100）</span>
+    <span class="prompt">CoT prompt（label=-100）</span>
+    <span class="cot">CoT 目标（label=token ids）</span>
+    <span class="action">动作目标（label=token ids）</span>
+    <span class="special">EOV / eos 等特殊 token</span>
+    <span class="mask">-100</span>
+  </div>
+
+  <div class="card">
+    <h3>以 Subtask 为例</h3>
+    <pre>&lt;chat_user_prefix&gt;&lt;image0_image_!&gt;&lt;image1_image_!&gt;&lt;image2_image_!&gt;&lt;bos&gt;
+Embodiment: &lt;embodiment_text_!&gt;; Task: &lt;command_text_!_200&gt; State: &lt;proprio_proprio_!&gt;;
+&lt;chat_user_suffix&gt;&lt;chat_assistant_prefix&gt;&lt;prompt_text_!&gt;
+&lt;EOC&gt;&lt;atomic_task_text&gt;|Action: &lt;EOV&gt;&lt;action_action&gt;|&lt;eos&gt;</pre>
+
+    <div class="strip-label">实际 token 序列（EOC 是控制标签，不进词表）</div>
+    <div class="strip">
+      <span class="seg cond">images ×3 + Embodiment + Task + State</span>
+      <span class="seg prompt">predict subtask</span>
+      <span class="seg special">&lt;EOC&gt;（控制标签，移除）</span>
+      <span class="seg cot">Subtask: pick up the towel</span>
+      <span class="seg cot">|</span>
+      <span class="seg cot">Action: </span>
+      <span class="seg special">&lt;EOV&gt;</span>
+      <span class="seg action">[action token ids]</span>
+      <span class="seg action">|</span>
+      <span class="seg special">&lt;eos&gt;</span>
+    </div>
+
+    <div class="strip-label">labels 视角（g05-base 的 pred_eov=true，所以 EOV 也参与 loss）</div>
+    <div class="strip">
+      <span class="seg mask">-100</span>
+      <span class="seg mask">-100</span>
+      <span class="seg target">Subtask: pick up the towel</span>
+      <span class="seg target">|</span>
+      <span class="seg target">Action: </span>
+      <span class="seg target-special">&lt;EOV&gt;</span>
+      <span class="seg target-action">[action token ids]</span>
+      <span class="seg target-action">|</span>
+      <span class="seg target-special">&lt;eos&gt;</span>
+    </div>
+    <p class="small">
+      <code>predict subtask</code> 在 <code>&lt;EOC&gt;</code> 之前，是 masked prompt；<code>&lt;EOC&gt;</code>
+      是 control tag，不产生 token。之后的静态文本/CoT/动作 token 变成动态 unmasked 段，参与 CE。
+    </p>
+  </div>
+
+  <h2>3. 四种 CoT 目标长什么样</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Subtask</h3>
+      <p class="small">来源：<code>atomic_task_index</code> → <code>atomic_task</code></p>
+      <p><b>标注</b>：<code>pick up the towel</code></p>
+      <p><b>prompt</b>：<code>predict subtask</code></p>
+      <p><b>目标文本</b>：</p>
+      <div class="strip"><span class="seg cot">Subtask: pick up the towel</span><span class="seg cot">|</span></div>
+      <p class="small">Builder：<code>SubtaskCoTBuilder</code>；要求 <code>atomic_task</code> 非空。</p>
+    </div>
+
+    <div class="card">
+      <h3>Subtask + ActionHint</h3>
+      <p class="small">来源：<code>atomic_task_index</code> + <code>action_hint_index</code></p>
+      <p><b>action_hint</b>：<code>Right gripper moves forward right down, rotates roll positive pitch positive, closes.</code></p>
+      <p><b>prompt</b>：<code>predict subtask and action hint</code></p>
+      <p><b>目标文本</b>：</p>
+      <div class="strip">
+        <span class="seg cot">Subtask: pick up the towel</span><span class="seg cot">|</span>
+        <span class="seg cot">ActionHint: Right gripper moves forward right down, rotates roll positive pitch positive, closes.</span>
+        <span class="seg cot">|</span>
+      </div>
+      <p class="small">Builder：<code>SubtaskActionHintCoTBuilder</code>；要求同时有 <code>atomic_task</code> 和 <code>action_hint</code>。</p>
+    </div>
+
+    <div class="card">
+      <h3>BBox</h3>
+      <p class="small">来源：<code>bbox_index</code> → JSON 字符串</p>
+      <p><b>标注</b>：<code>{"towel": [0.113, 0.479, 0.28, 0.688]}</code></p>
+      <p><b>坐标变换</b>：<code>y1, x1, y2, x2</code>，每维 <code>round(v × 1024)</code></p>
+      <p><b>提示</b>：<code>0.479→490</code>、<code>0.113→116</code>、<code>0.688→705</code>、<code>0.28→287</code></p>
+      <p><b>prompt</b>：<code>predict bbox</code></p>
+      <p><b>目标文本</b>：</p>
+      <div class="strip">
+        <span class="seg cot">BBox: towel &lt;loc0490&gt;&lt;loc0116&gt;&lt;loc0705&gt;&lt;loc0287&gt;</span>
+        <span class="seg cot">|</span>
+      </div>
+      <p class="small">Builder：<code>BBoxCoTBuilder</code> / <code>BBoxSubtaskCoTBuilder</code>。</p>
+    </div>
+
+    <div class="card">
+      <h3>Trace2D</h3>
+      <p class="small">来源：<code>2d_trace_index</code> → JSON 字符串</p>
+      <p><b>标注</b>：<code>{"uv_left": [0.53, 0.42], "visb_left": true, "uv_right": null, "visb_right": false}</code></p>
+      <p><b>坐标变换</b>：UV 分别 <code>round(v × 1024)</code></p>
+      <p><b>prompt</b>：<code>predict 2d trace of gripper</code></p>
+      <p><b>目标文本</b>：</p>
+      <div class="strip">
+        <span class="seg cot">Trace: Left &lt;loc0543&gt;&lt;loc0430&gt;; Right None</span>
+        <span class="seg cot">|</span>
+      </div>
+      <p class="small">Builder：<code>Trace2DCoTBuilder</code>；要求至少一侧可见。</p>
+    </div>
+  </div>
+
+  <h2>4. Base（无 CoT）对比</h2>
+  <div class="card">
+    <pre>&lt;chat_user_prefix&gt;&lt;image0_image_!&gt;&lt;image1_image_!&gt;&lt;image2_image_!&gt;&lt;bos&gt;
+Embodiment: &lt;embodiment_text_!&gt;; Task: &lt;command_text_!_200&gt; State: &lt;proprio_proprio_!&gt;;
+&lt;chat_user_suffix&gt;&lt;chat_assistant_prefix&gt;Action: &lt;EOV&gt;&lt;EOC&gt;&lt;action_action&gt;|&lt;eos&gt;</pre>
+    <p class="small">
+      Base 模板没有 <code>prompt</code> 和 CoT 字段；动作前没有 CoT 目标。<code>&lt;EOC&gt;</code>
+      仍然是控制标签，不产生 token。
+    </p>
+  </div>
+
+  <h2>5. 字段 → Builder → 代码</h2>
+  <table>
+    <thead>
+      <tr><th>CoT 类型</th><th>需要的数据字段</th><th>Builder</th><th>输出前缀</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>无 CoT</td><td>无</td><td><code>BaseSamplesBuilder</code></td><td>无</td></tr>
+      <tr><td>Subtask</td><td><code>atomic_task</code></td><td><code>SubtaskCoTBuilder</code></td><td><code>Subtask: </code></td></tr>
+      <tr><td>Subtask + ActionHint</td><td><code>atomic_task</code>, <code>action_hint</code></td><td><code>SubtaskActionHintCoTBuilder</code></td><td><code>Subtask: </code>, <code>ActionHint: </code></td></tr>
+      <tr><td>BBox</td><td><code>bbox</code></td><td><code>BBoxCoTBuilder</code></td><td><code>BBox: </code></td></tr>
+      <tr><td>BBox + Subtask</td><td><code>bbox</code>, <code>atomic_task</code></td><td><code>BBoxSubtaskCoTBuilder</code></td><td><code>BBox: </code>, <code>Subtask: </code></td></tr>
+      <tr><td>Trace2D</td><td><code>trace_2d</code></td><td><code>Trace2DCoTBuilder</code></td><td><code>Trace: </code></td></tr>
+      <tr><td>High-level + Subtask</td><td><code>high_level_instruction</code>, <code>atomic_task</code></td><td><code>HighLevelAtomicTaskCoTBuilder</code></td><td>command 用 high-level，目标 <code>Subtask: </code></td></tr>
+      <tr><td>Plan / Memory</td><td><code>plan</code> / <code>memory</code> / <code>memory_update</code></td><td><code>PlanStepCoTBuilder</code> / <code>Memory*Builder</code></td><td>见对应 Builder</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6. 训练时 CoT 如何被选中</h2>
+  <div class="card">
+    <p>
+      g05-base 使用 <code>MixedSamplesBuilder</code>：训练时按权重在多个 Candidate Builder
+      中随机选一个；每个 Builder 先 <code>can_handle(data)</code>，检查字段是否存在且有效。
+      如果当前样本没有 <code>atomic_task</code>，Subtask 类 Builder 就不会接；没有
+      <code>bbox</code> / <code>trace_2d</code> 也同理。所有 Candidate 都不匹配时，回退到
+      <code>BaseSamplesBuilder</code>（无 CoT）。
+    </p>
+    <p class="small">
+      因此训练集里每个样本的 CoT 类型不是固定的：同一条数据可能被不同的 CoT Builder 选中，
+      也可能只训练基础动作。<code>eval_builder</code> 可单独指定推理时用哪种模板。
+    </p>
+  </div>
+
+  <p class="small" style="margin-top:26px;">
+    可视化文件由当前仓库代码生成；示例数值为合成数据。字段解码与格式化的源码位置：
+    <code>src/g05/data/lerobot/lerobot_dataset_v3.py</code>、
+    <code>src/g05/data_processor/processor/samples_builder.py</code>、
+    <code>src/g05/models/g05/io/input_preprocessor.py</code>。
+  </p>
+</main>
+</body>
+</html>

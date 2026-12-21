@@ -398,15 +398,22 @@ To fine-tune our models with your own data, follow four steps. See [configs/QUIC
     source .env
     ```
 
+    The training launcher auto-loads repo-local `.env` (unless `G05_LOAD_DOTENV=0`); explicit
+    environment variables passed to the launcher take precedence. `source .env` is still useful
+    when invoking standalone Python tools such as `tools/resolve_config.py`.
+
 4. Run fine-tuning.
 
    ```bash
    bash scripts/run/finetune.sh <num_of_gpu> <task_path>
 
-   # dry-run: resolve config and exit before training
-   bash scripts/run/finetune.sh 1 r1pro --dry-run --max_datasets 1
+   # dry-run: print effective preflight values + final command and exit (no model/GPU)
+   DRY_RUN=1 bash scripts/run/finetune.sh 1 r1pro --max_datasets 1
 
-   # single-GPU smoke test
+   # minimal smoke: smoke-tier output, short steps, BOTH automatic final report and open-loop
+   SMOKE=1 bash scripts/run/finetune.sh 1 r1pro --max_datasets 1
+
+   # single-GPU debug test
    bash scripts/run/finetune.sh 1 r1pro --test --max_datasets 1 model.max_steps=10
 
    # multi-GPU examples:
@@ -414,6 +421,12 @@ To fine-tune our models with your own data, follow four steps. See [configs/QUIC
    bash scripts/run/finetune.sh 8 r1pro
    bash scripts/run/finetune.sh 8 r1pro_wbc
    ```
+
+   Every non-dry-run invocation archives the task YAML / launcher / commit / env under
+   `<run_dir>/archive`, writes `effective_config.json` + `effective_config.yaml`, and invokes
+   `scripts/utils/final_report.py` after training. The hook runs a minimal open-loop check on the
+   final checkpoint (`G05_OPEN_LOOP=0` explicitly skips it and records the reason in the report);
+   reports are written to `docs/reports/` and indexed from `docs/README.md`.
 
    R1 Pro configs use the grouped 27D ActionCodec layout:
    `left_control(9) | left_gripper(1) | right_control(9) | right_gripper(1) | lower_body(7)`.

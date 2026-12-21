@@ -390,15 +390,21 @@ RoboTwin 评测运行在 RoboTwin 仿真器中，需要额外的仿真依赖和 
     source .env
     ```
 
+    训练启动器会自动加载仓库本地 `.env`（除显式设置 `G05_LOAD_DOTENV=0`）；调用方显式传入的环境变量优先。
+    单独运行 `tools/resolve_config.py` 等工具时，仍建议手动 `source .env`。
+
 4. 运行微调。
 
    ```bash
    bash scripts/run/finetune.sh <num_of_gpu> <task_path>
 
-   # dry-run：解析配置后退出，不进入训练
-   bash scripts/run/finetune.sh 1 r1pro --dry-run --max_datasets 1
+   # dry-run：打印生效前置检查值和最终命令后退出，不加载模型、不占 GPU
+   DRY_RUN=1 bash scripts/run/finetune.sh 1 r1pro --max_datasets 1
 
-   # 单卡 smoke test
+   # 最小 smoke：smoke tier 输出、短步训练，并自动生成终报 + 开环测试
+   SMOKE=1 bash scripts/run/finetune.sh 1 r1pro --max_datasets 1
+
+   # 单卡 debug test
    bash scripts/run/finetune.sh 1 r1pro --test --max_datasets 1 model.max_steps=10
 
    # 多 GPU 示例：
@@ -406,6 +412,12 @@ RoboTwin 评测运行在 RoboTwin 仿真器中，需要额外的仿真依赖和 
    bash scripts/run/finetune.sh 8 r1pro
    bash scripts/run/finetune.sh 8 r1pro_wbc
    ```
+
+   每次非 dry-run 调用都会在 `<run_dir>/archive` 归档 task YAML / 启动器 / commit / 环境，落盘
+   `effective_config.json` + `effective_config.yaml`，并在训练结束后自动调用
+   `scripts/utils/final_report.py`。终报 hook 会对最终 checkpoint 运行最小开环检查；
+   显式设置 `G05_OPEN_LOOP=0` 可跳过并把原因写入报告。报告写入 `docs/reports/` 并在
+   `docs/README.md` 索引。
 
    R1 Pro 配置使用 grouped 27D ActionCodec 布局：
    `left_control(9) | left_gripper(1) | right_control(9) | right_gripper(1) | lower_body(7)`。
