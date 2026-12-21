@@ -181,8 +181,46 @@ def get_parts_meta_from_processor_cfg(processor_cfg: Any) -> Dict[str, int]:
     return DEFAULT_PARTS_META
 
 
-def collate_fn_pad_sequences(batch, padding_input_id: int = 0):
-    """Assemble training/inference batch. See models/g05/batch_schema.py for output contract."""
+def _pad_variable_length_token_fields(batch, padding_input_id: int) -> None:
+    """Right-pad variable-length 1-D token fields in place with field-specific values.
+
+    Training/eval batches already have uniform sequence lengths, so this helper is
+    a no-op there. Inference batches (e.g. dynamic batching across requests) can
+    contain different token lengths; only those fields are padded, other tensors
+    are still handled by default_collate.
+    """
+    pad_values = {
+        "input_ids": padding_input_id,
+        "labels": -100,
+        "attention_mask": 0,
+    }
+    for key, pad_value in pad_values.items():
+        values = [item.get(key) for item in batch]
+        if not values or not all(
+            isinstance(value, torch.Tensor) and value.ndim == 1 for value in values
+        ):
+            continue
+        if len({int(value.shape[0]) for value in values}) <= 1:
+            continue
+        padded = pad_sequence(values, batch_first=True, padding_value=pad_value)
+        for index, item in enumerate(batch):
+            item[key] = padded[index]
+
+
+def collate_fn_pad_sequences(
+    batch,
+    padding_input_id: int = 0,
+    pad_variable_length: bool = False,
+):
+    """Assemble training/inference batch. See models/g05/batch_schema.py for output contract.
+
+    Args:
+        batch: List of per-sample dicts.
+        padding_input_id: Padding token id used for ``input_ids`` when padding.
+        pad_variable_length: Opt-in padding for 1-D ``input_ids`` / ``labels`` /
+            ``attention_mask`` fields whose lengths differ within the batch.
+            Default ``False`` preserves the existing strict collate behavior.
+    """
     batch_collated = {}
     if "samples" in batch[0]:
         samples = [item.pop("samples") for item in batch]
@@ -191,6 +229,9 @@ def collate_fn_pad_sequences(batch, padding_input_id: int = 0):
     batch_collated["sample_meta"] = [
         {key: item.get(key) for key in sample_meta_keys if key in item} for item in batch
     ]
+
+    if pad_variable_length:
+        _pad_variable_length_token_fields(batch, padding_input_id)
 
     try:
         batch_collated.update(default_collate(batch))

@@ -129,12 +129,16 @@ class PolicyInferencer:
 
     @staticmethod
     def _collate(samples: list[dict], padding_input_id: int) -> dict:
-        """Collate inference samples, padding text fields when present."""
+        """Collate inference samples, padding variable-length text fields when present."""
         batch = [dict(sample) for sample in samples]
         first = batch[0]
         has_text_tokens = {"input_ids", "labels", "attention_mask"} <= set(first.keys())
         if has_text_tokens:
-            return collate_fn_pad_sequences(batch, padding_input_id=padding_input_id)
+            return collate_fn_pad_sequences(
+                batch,
+                padding_input_id=padding_input_id,
+                pad_variable_length=True,
+            )
 
         collated = custom_collate_fn(batch)
         if "samples" in first:

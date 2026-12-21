@@ -60,6 +60,23 @@ def patch_cuda_path(monkeypatch):
     monkeypatch.setattr(inf_mod.torch, "autocast", lambda *args, **kwargs: nullcontext())
 
 
+def test_collate_equal_length_tokens_adds_no_padding():
+    samples = [
+        {
+            "input_ids": torch.tensor([1, 2, 3]),
+            "labels": torch.full((3,), -100),
+            "attention_mask": torch.ones(3),
+        }
+        for _ in range(2)
+    ]
+
+    batch = PolicyInferencer._collate(samples, padding_input_id=0)
+
+    assert batch["input_ids"].shape == (2, 3)
+    assert batch["labels"].shape == (2, 3)
+    assert torch.equal(batch["attention_mask"], torch.ones(2, 3))
+
+
 def test_infer_matches_sequential_for_variable_lengths():
     policy = FakePolicy()
     processor = FakeProcessor()
