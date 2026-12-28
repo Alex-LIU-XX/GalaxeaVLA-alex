@@ -1,0 +1,93 @@
+# Local single-RTX-4090 LoRA-GRPO smoke recipe for G0.5 AR (turn on the stove).
+# Notes:
+#   - Policy checkpoint/config/stats/tokenizer resolved from the run directory
+#     containing the checkpoint (effective_config.json + sidecars).
+#   - Reward = fixed task9 v3.3 world-model predicted progress delta on the
+#     first L_e=10 LIBERO OSC actions decoded from each sampled AR chunk.
+#   - This is a pipeline/optimization smoke, not the full E5 closed-loop protocol.
+run:
+  name: g05_ar_lora_grpo_smoke
+  seed: 7
+  max_steps: 8
+  prompts_per_step: 2
+  group_size: 4
+  save_every: 4
+  log_every: 1
+  deterministic: false
+  device: cuda
+
+policy:
+  checkpoint: /mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200/libero_g05_ar_20k_dlc_8xh200_bs32/libero_g05_ar_20k_bs32_20261221/last.pt
+  task_config: ""          # empty => auto-resolve config from checkpoint run dir
+  stats_path: ""           # empty => auto-resolve dataset_stats.json from run dir
+  require_ar_only: true
+
+lora:
+  enabled: true
+  rank: 8
+  alpha: 16.0
+  dropout: 0.0
+  train_output_proj: true
+  targets:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+    - out_proj
+    - in_proj_qkv
+    - in_proj_z
+    - in_proj_b
+    - in_proj_a
+    - output_proj
+
+sampling:
+  temperature: 1.0
+  top_k: 0
+  top_p: 1.0
+  max_new_tokens: 64
+
+grpo:
+  clip_ratio: 0.2
+  kl_beta: 0.01
+  kl_type: k3
+  advantage_eps: 1e-6
+  min_group_std: 1e-4
+  normalize_advantages: true
+  filter_zero_variance: true
+  loss_agg: token_mean
+  max_grad_norm: 1.0
+
+optimizer:
+  lr: 1.0e-4
+  weight_decay: 0.0
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+
+reward:
+  type: world_model_task9
+  vla_wm_root: /root/workspace/vla-wm
+  vjepa_checkpoint: /mnt/data/wm_robust_vla_weights/vjepa2_ac/vjepa2-ac-vitg.pt
+  world_model_checkpoint: /mnt/data/wm_robust_vla_weights/task9_vjepa_value_v33_scale/task9_vjepa_value_v33_scale_seed0_best.pt
+  action_stats_json: /mnt/data/wm_robust_vla_data/jepa_ac/task9_v33_scale/meta_raw_action.json
+  action_len: 10
+  vla_wm_python_paths:
+    - /root/workspace/vla-wm/src/vjepa2_code
+    - /root/workspace/vla-wm/tools
+  prompt_source: libero_goal_task9_demo
+  task_index: 7
+  init_state_index: 0
+  prompt_steps: [10, 25, 40, 55]
+  num_steps_wait: 10
+  demo_actions_path: /root/workspace/vla-wm/data/task9_demo_actions.npz
+  demo_key: ep383_a
+  prompt_seed: 7
+
+evaluation:
+  fixed_prompt_eval: true
+  eval_seed: 1234
+
+output:
+  run_dir: ""              # set by launcher
