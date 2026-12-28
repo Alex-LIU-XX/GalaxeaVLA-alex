@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-28
+goal: "在 G05 AR 策略上新增默认关闭的 LoRA-GRPO 强化学习入口：可在本地 GPU 用 LIBERO 观测 + 固定世界模型奖励采样 G 组动作 token、计算组相对优势与带 KL 的 clipped 更新，并保存 adapter 与本地测试报告；未启用 RL 时既有训练/推理/默认行为不变。"

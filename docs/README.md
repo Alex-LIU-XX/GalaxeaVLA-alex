@@ -53,6 +53,7 @@
 |----------|----------|
 | [g05-libero-ar-finetune_2026-12-20.md](reports/g05-libero-ar-finetune_2026-12-20.md) | AR-only LIBERO fine-tune from `g05-base` on a single RTX 4090: 5,000 steps, final AR closed-loop success rate 383/400 (95.75%), configs, logs, and reproduction commands. |
 | [g05-2b-vs-08b-benchmark_2026-12-21.md](reports/g05-2b-vs-08b-benchmark_2026-12-21.md) | Qwen3.5-2B vs 0.8B backbone comparison: 5k AR fine-tune success (95.75% vs 6.00%), training throughput/VRAM, inference latency, and batch 1–32 sweeps. |
+| [g05-ar-lora-grpo-local-gpu-smoke_2026-12-28.md](reports/g05-ar-lora-grpo-local-gpu-smoke_2026-12-28.md) | G0.5 AR LoRA-GRPO 代码与本地 RTX 4090 8 步 smoke：task9 4 提示 × G=4，WM 奖励 0.1474→0.1606（仅链路/优化信号），adapter 40MB 可回读；非闭环成功率。 |
 
 ## Benchmark Reports
 
