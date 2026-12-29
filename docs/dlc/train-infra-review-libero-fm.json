@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "reviewed_at": "2026-12-21T12:29:54Z",
+  "reviewed_by": "agent",
+  "repo": {
+    "commit": "e5171de8b5d212c7ea3565cd1730a8770eda15f9",
+    "dirty": false
+  },
+  "training": {
+    "config": "configs/task/libero_g05_fm_20k_dlc_8xh200_bs32.yaml",
+    "config_sha256": "e755a5ed0fe6cc4eca1b8c968ee227c5a85c150c0b4860077491aed69fa38878",
+    "launcher": "scripts/run/finetune.sh",
+    "launcher_sha256": "bf96ea1fd5cdf6c7d60c45d968123fca67d9e5c660943df91a34e6a932e9401d",
+    "effective_config": "docs/dlc/effective_configs/libero_g05_fm_20k_dlc_8xh200_bs32.yaml",
+    "effective_config_sha256": "cd6afb0abdbdee5dd7349e852e6d0fffdbda83d66d2506218c3419064df7cc0d"
+  },
+  "container_paths": {
+    "model_weights": "/mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt",
+    "dataset": "/mnt/shared/datasets/G05-LIBERO-Dataset",
+    "run_root": "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_fm_8xh200"
+  },
+  "storage": {
+    "doc": "docs/storage.md",
+    "doc_sha256": "36ea0278ef244fe526ae9e804080745395de7fad17ff7e07bb45233967ed62ec",
+    "check": "passed",
+    "warn_count": 0
+  },
+  "checks": {
+    "yaml_is_source_of_truth": true,
+    "effective_config_matches": true,
+    "model_weights_load_verified": true,
+    "launcher_shell_syntax_ok": true,
+    "launcher_dry_run_ok": true,
+    "storage_compliant": true,
+    "final_report_hook_present": true,
+    "open_loop_ready": true
+  },
+  "artifacts": {
+    "final_report_hook": "scripts/utils/final_report.py (invoked by scripts/run/finetune.sh trap on exit)",
+    "open_loop_command": "scripts/utils/final_report.py auto-runs scripts/eval_open_loop.py on final checkpoint",
+    "dry_run_log": "docs/dlc/logs/dry-run-libero_g05_fm_20k_dlc_8xh200_bs32.log"
+  },
+  "notes": "G0.5 2B FM-only LIBERO, 8xH200 BS32, 20k steps; same 27D layout/data/optimizer as AR; 2-step local FM smoke passed (loss 0.2065->0.0960, peak 32.21GiB)."
+}

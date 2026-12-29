@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "reviewed_at": "2026-12-21T12:29:54Z",
+  "reviewed_by": "agent",
+  "repo": {
+    "commit": "e5171de8b5d212c7ea3565cd1730a8770eda15f9",
+    "dirty": false
+  },
+  "training": {
+    "config": "configs/task/robotwin_g05_fm_20k_dlc_8xh200_bs32.yaml",
+    "config_sha256": "24667d50bf16ee7ee3bdd98a92ad45d14e2cb903a125b693ba3b2a63d62dde99",
+    "launcher": "scripts/run/finetune.sh",
+    "launcher_sha256": "bf96ea1fd5cdf6c7d60c45d968123fca67d9e5c660943df91a34e6a932e9401d",
+    "effective_config": "docs/dlc/effective_configs/robotwin_g05_fm_20k_dlc_8xh200_bs32.yaml",
+    "effective_config_sha256": "99ac3cd3ee0d82fc09e640d73fef7f27b1e516c59e27db7ce03f45f60a7f6e05"
+  },
+  "container_paths": {
+    "model_weights": "/mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt",
+    "dataset": "/mnt/shared/datasets/robotwin",
+    "run_root": "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_fm_8xh200"
+  },
+  "storage": {
+    "doc": "docs/storage.md",
+    "doc_sha256": "36ea0278ef244fe526ae9e804080745395de7fad17ff7e07bb45233967ed62ec",
+    "check": "passed",
+    "warn_count": 0
+  },
+  "checks": {
+    "yaml_is_source_of_truth": true,
+    "effective_config_matches": true,
+    "model_weights_load_verified": true,
+    "launcher_shell_syntax_ok": true,
+    "launcher_dry_run_ok": true,
+    "storage_compliant": true,
+    "final_report_hook_present": true,
+    "open_loop_ready": true
+  },
+  "artifacts": {
+    "final_report_hook": "scripts/utils/final_report.py (invoked by scripts/run/finetune.sh trap on exit)",
+    "open_loop_command": "scripts/utils/final_report.py auto-runs scripts/eval_open_loop.py on final checkpoint",
+    "dry_run_log": "docs/dlc/logs/dry-run-robotwin_g05_fm_20k_dlc_8xh200_bs32.log"
+  },
+  "notes": "G0.5 2B FM-only RoboTwin clean 50 tasks, 8xH200 BS32, 20k steps; same 20D layout/data/optimizer as AR; 2-step local FM smoke passed (loss 0.4870->0.4119, peak 32.57GiB)."
+}

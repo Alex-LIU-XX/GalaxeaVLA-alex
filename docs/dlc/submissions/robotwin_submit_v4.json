@@ -1,0 +1,83 @@
+{
+  "JobType": "PyTorchJob",
+  "DisplayName": "g05-robotwin-ar-20k-bs32",
+  "ResourceId": "quota1p18mbugdq4",
+  "Priority": 1,
+  "Accessibility": "PRIVATE",
+  "UserCommand": "set -e\nmkdir -p /root/.local/share/uv/python /root/workspace/GalaxeaVLA\ntar -C /root/.local/share/uv/python -xf /mnt/shared/code/alex/GalaxeaVLA_env/g05_python_310.tar\ntar -C /root/workspace/GalaxeaVLA -xf /mnt/shared/code/alex/GalaxeaVLA_env/g05_venv.tar\ncd /mnt/shared/code/alex/GalaxeaVLA\nbash scripts/run/finetune.sh 8 robotwin_g05_ar_20k_dlc_8xh200_bs32\n",
+  "JobSpecs": [
+    {
+      "Type": "Worker",
+      "PodCount": 1,
+      "Image": "zerith-registry-vpc.cn-beijing.cr.aliyuncs.com/data_model/starvla_train_orion:0819-flat",
+      "ResourceConfig": {
+        "CPU": "184",
+        "GPU": "8",
+        "Memory": "1800Gi",
+        "SharedMemory": "1800Gi"
+      }
+    }
+  ],
+  "DataSources": [
+    {
+      "Uri": "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/models/G05/",
+      "MountPath": "/mnt/shared/models/G05",
+      "MountAccess": "RO",
+      "EnableCache": false
+    },
+    {
+      "Uri": "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/datasets/robotwin/",
+      "MountPath": "/mnt/shared/datasets/robotwin",
+      "MountAccess": "RW"
+    },
+    {
+      "Uri": "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/code/alex/GalaxeaVLA/",
+      "MountPath": "/mnt/shared/code/alex/GalaxeaVLA",
+      "MountAccess": "RW"
+    },
+    {
+      "Uri": "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/users/alex/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200/",
+      "MountPath": "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200",
+      "MountAccess": "RW"
+    },
+    {
+      "Uri": "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/code/alex/GalaxeaVLA_env/",
+      "MountPath": "/mnt/shared/code/alex/GalaxeaVLA_env",
+      "MountAccess": "RO"
+    }
+  ],
+  "Envs": {
+    "SWANLAB_MODE": "online",
+    "G05_LOAD_DOTENV": "0",
+    "G05_PYTHON": "/root/workspace/GalaxeaVLA/.venv/bin/python",
+    "PYTHONPATH": "/mnt/shared/code/alex/GalaxeaVLA/src",
+    "LD_LIBRARY_PATH": "/root/workspace/GalaxeaVLA/.venv/lib/python3.10/site-packages/nvidia/npp/lib",
+    "G05_OUTPUT_DIR": "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200",
+    "EXP_NAME": "robotwin_g05_ar_20k_bs32_20261221",
+    "HF_HOME": "/tmp/g05_hf_home",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "CV_NUM_THREADS": "1"
+  },
+  "CustomEnvs": [
+    {
+      "Key": "SWANLAB_API_KEY",
+      "Value": "<redacted:SWANLAB_API_KEY>",
+      "Visible": "private"
+    }
+  ],
+  "Settings": {
+    "EnableRDMA": true
+  },
+  "Description": "G0.5 2B AR-only RoboTwin clean 50 tasks, 8xH200, batch 32/GPU, 20k steps",
+  "WorkspaceId": "431798",
+  "UserVpc": {
+    "VpcId": "vpc-2zevybyrmwruqzlqbez77",
+    "SwitchId": "vsw-2zekcmj5rhhwudtlxkfus",
+    "SecurityGroupId": "sg-2zed9ba977yr6vvo4ynt"
+  }
+}

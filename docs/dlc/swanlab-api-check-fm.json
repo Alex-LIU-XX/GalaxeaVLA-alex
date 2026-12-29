@@ -1,0 +1,660 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "checked_at": "2026-12-21T12:14:25Z",
+  "repo_commit": "e5171de8b5d212c7ea3565cd1730a8770eda15f9",
+  "swanlab_version": "0.6.9",
+  "python_executable": "/root/workspace/GalaxeaVLA/.venv/bin/python",
+  "python_version": "3.10.16",
+  "swanlab_file": "/root/workspace/GalaxeaVLA/.venv/lib/python3.10/site-packages/swanlab/__init__.py",
+  "files": [
+    {
+      "path": "src/g05/utils/training/swanlab_native.py",
+      "sha256": "72e297464e102dac65f7c0512c9d34d712660fd29bd3544eaa57f603547efb28"
+    }
+  ],
+  "calls": [
+    {
+      "file": "src/g05/utils/training/swanlab_native.py",
+      "line": 35,
+      "api": "swanlab.login",
+      "positional": 0,
+      "keywords": [
+        "api_key",
+        "save"
+      ],
+      "literal_keywords": {
+        "save": true
+      },
+      "starargs": false,
+      "dynamic_kwargs": false
+    },
+    {
+      "file": "src/g05/utils/training/swanlab_native.py",
+      "line": 52,
+      "api": "swanlab.init",
+      "positional": 0,
+      "keywords": [
+        "config",
+        "experiment_name",
+        "log_dir",
+        "logdir",
+        "mode",
+        "name",
+        "project",
+        "workspace"
+      ],
+      "literal_keywords": {},
+      "starargs": false,
+      "dynamic_kwargs": true
+    },
+    {
+      "file": "src/g05/utils/training/swanlab_native.py",
+      "line": 61,
+      "api": "swanlab.log",
+      "positional": 1,
+      "keywords": [
+        "step"
+      ],
+      "literal_keywords": {},
+      "starargs": false,
+      "dynamic_kwargs": false
+    },
+    {
+      "file": "src/g05/utils/training/swanlab_native.py",
+      "line": 66,
+      "api": "swanlab.finish",
+      "positional": 0,
+      "keywords": [],
+      "literal_keywords": {},
+      "starargs": false,
+      "dynamic_kwargs": false
+    }
+  ],
+  "checks": [
+    "source files analyzed: 1; files with SwanLab calls: 1",
+    "runtime probe: init(mode=disabled) -> log -> finish PASS (swanlab 0.6.9)"
+  ],
+  "warnings": [
+    "src/g05/utils/training/swanlab_native.py:35 swanlab.login 的关键字 'api_key' 不在签名里，但函数接受 **kwargs；请确认不是拼写错误",
+    "src/g05/utils/training/swanlab_native.py:35 swanlab.login 的关键字 'save' 不在签名里，但函数接受 **kwargs；请确认不是拼写错误",
+    "src/g05/utils/training/swanlab_native.py:52 swanlab.init 的关键字 'log_dir' 不在签名里，但函数接受 **kwargs；请确认不是拼写错误",
+    "src/g05/utils/training/swanlab_native.py:52 swanlab.init 的关键字 'name' 不在签名里，但函数接受 **kwargs；请确认不是拼写错误",
+    "src/g05/utils/training/swanlab_native.py:61 swanlab.log 的关键字 'step' 不在签名里，但函数接受 **kwargs；请确认不是拼写错误"
+  ],
+  "errors": [],
+  "runtime_probe": {
+    "status": "passed",
+    "python_version": "3.10.16",
+    "swanlab_version": "0.6.9",
+    "swanlab_file": "/root/workspace/GalaxeaVLA/.venv/lib/python3.10/site-packages/swanlab/__init__.py",
+    "callables": [
+      "Audio",
+      "Image",
+      "Molecule",
+      "Object3D",
+      "OpenApi",
+      "Run",
+      "Settings",
+      "State",
+      "SwanLabEnv",
+      "Text",
+      "Video",
+      "confusion_matrix",
+      "finish",
+      "get_config",
+      "get_package_version",
+      "get_project_url",
+      "get_run",
+      "get_url",
+      "init",
+      "log",
+      "login",
+      "merge_settings",
+      "pr_curve",
+      "register_callbacks",
+      "roc_curve",
+      "sync",
+      "sync_mlflow",
+      "sync_tensorboardX",
+      "sync_tensorboard_torch",
+      "sync_wandb"
+    ],
+    "parameters": {
+      "Audio": [
+        {
+          "name": "data_or_path",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "sample_rate",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "caption",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "Image": [
+        {
+          "name": "data_or_path",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "mode",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "caption",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "file_type",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "size",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "Molecule": [
+        {
+          "name": "pdb_data",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "caption",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "Object3D": [
+        {
+          "name": "data",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "caption",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "OpenApi": [
+        {
+          "name": "api_key",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "log_level",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "Run": [
+        {
+          "name": "metadata",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "monitor_funcs",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "run_config",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "operator",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "Settings": [
+        {
+          "name": "metadata_collect",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "collect_hardware",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "collect_runtime",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "security_mask",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "requirements_collect",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "conda_collect",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "hardware_monitor",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "disk_io_dir",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "hardware_interval",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "backup",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "upload_interval",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "max_log_length",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "log_proxy_type",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        }
+      ],
+      "State": [
+        {
+          "name": "value",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "names",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "module",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "qualname",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "type",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "start",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        }
+      ],
+      "SwanLabEnv": [
+        {
+          "name": "value",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "names",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "module",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "qualname",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "type",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        },
+        {
+          "name": "start",
+          "kind": "KEYWORD_ONLY",
+          "required": false
+        }
+      ],
+      "Text": [
+        {
+          "name": "data",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "caption",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "Video": [
+        {
+          "name": "data_or_path",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "caption",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "confusion_matrix": [
+        {
+          "name": "ground_truth",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "predictions",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "class_names",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "title",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "finish": [
+        {
+          "name": "args",
+          "kind": "VAR_POSITIONAL",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "get_config": [],
+      "get_package_version": [],
+      "get_project_url": [],
+      "get_run": [],
+      "get_url": [],
+      "init": [
+        {
+          "name": "project",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "workspace",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "experiment_name",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "description",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "tags",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "config",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "logdir",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "mode",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "load",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "public",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "callbacks",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "settings",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "id",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "resume",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "reinit",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "log": [
+        {
+          "name": "args",
+          "kind": "VAR_POSITIONAL",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "login": [
+        {
+          "name": "args",
+          "kind": "VAR_POSITIONAL",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "merge_settings": [
+        {
+          "name": "args",
+          "kind": "VAR_POSITIONAL",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "pr_curve": [
+        {
+          "name": "ground_truth",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "predictions",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "title",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "register_callbacks": [
+        {
+          "name": "args",
+          "kind": "VAR_POSITIONAL",
+          "required": false
+        },
+        {
+          "name": "kwargs",
+          "kind": "VAR_KEYWORD",
+          "required": false
+        }
+      ],
+      "roc_curve": [
+        {
+          "name": "ground_truth",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "predictions",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "title",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "sync": [
+        {
+          "name": "dir_path",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": true
+        },
+        {
+          "name": "workspace",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "project",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "id",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "api_key",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "raise_error",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "sync_mlflow": [
+        {
+          "name": "mode",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ],
+      "sync_tensorboardX": [],
+      "sync_tensorboard_torch": [],
+      "sync_wandb": [
+        {
+          "name": "mode",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "wandb_run",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "workspace",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        },
+        {
+          "name": "logdir",
+          "kind": "POSITIONAL_OR_KEYWORD",
+          "required": false
+        }
+      ]
+    },
+    "probe": {
+      "run_type": "SwanLabRun",
+      "logged": true,
+      "finished": true
+    },
+    "error": ""
+  }
+}

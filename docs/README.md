@@ -60,6 +60,8 @@
 |----------|----------|
 | [g05-base-ar-vs-fm-controlled_2026-12-21.md](reports/g05-base-ar-vs-fm-controlled_2026-12-21.md) | 同权重 `g05-base` 单开关对照：AR 463.2 ms vs FM 265.6 ms，1.744×（95% CI 1.707–1.783，30 pairs）；差异落在动作路径，与部署对比 1.735× 一致。 |
 | [g05-ar-vs-fm-inference-speed_2026-12-21.md](reports/g05-ar-vs-fm-inference-speed_2026-12-21.md) | AR-only LIBERO 5k checkpoint vs official FM-only LIBERO: batch=1 server-compute p50 453.5 vs 261.3 ms (1.735×, 95% CI 1.713–1.763), batch 1–32 scaling, stage breakdown, WebSocket cross-check, and deployment-vs-mechanism caveats. |
+| [libero-ar-vs-fm-20k-ood_2026-12-22.md](reports/libero-ar-vs-fm-20k-ood_2026-12-22.md) | 20k AR/FM 最终权重的本地单卡闭环推理：LIBERO clean 400 集 95.5% vs 97.0%，LIBERO-plus 700 集分层 OOD 子集 73.3% vs 75.6%；配对 bootstrap CI 均跨 0，附类别 breakdown、协议/限制与复现证据。 |
+| [libero-ar-vs-fm-20k-dlc-full_2026-12-22.md](reports/libero-ar-vs-fm-20k-dlc-full_2026-12-22.md) | DLC 8×L20X RoboScope 官方全量：LIBERO 2,000 集/model（AR 95.80% vs FM 97.45%）、LIBERO-plus 10,030 任务/model（AR 71.36% vs FM 74.03%）；含配对统计、7 类 OOD breakdown、L20X 1.8× 纯推理测速、端到端吞吐、20k 训练吞吐（AR 0.916 vs FM 1.061 steps/s、显存对比）与 AR/FM 训练 loss 曲线。 |
 
 ### Auto-generated final reports
 

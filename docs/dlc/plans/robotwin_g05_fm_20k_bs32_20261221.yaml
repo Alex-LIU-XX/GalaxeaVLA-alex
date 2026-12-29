@@ -1,0 +1,170 @@
+# ============================================================================
+# aliyun-dlc-training 训练计划（生成后必须由使用者确认，确认前不会提交）
+# ----------------------------------------------------------------------------
+# 1) 本文件是「挂载 + 提交」计划；训练超参仍以 training.config 指向的训练 YAML
+#    为唯一真源，本文件用 config_sha256 把它锁住。
+# 2) 任何 <...> 占位符都必须填成真实值；填完先跑 validate_plan.py。
+# 3) 禁止把 API key/secret 写进本文件；只写环境变量名（dlc.secret_envs）。
+# 4) 模型权重/数据集/产物根必须分别落在 role=model/dataset/output 的挂载路径下。
+# 5) 使用者确认后由 approve_plan.py 写 .approval.json；之后再修改本文件会使确认失效。
+# ============================================================================
+api_version: dlc-training/v1
+kind: DLCTrainingPlan
+
+metadata:
+  run_id: "robotwin_g05_fm_20k_bs32_20261221"
+  job_name: "g05-robotwin-fm-20k-bs32"
+  created_at: "2026-12-21T12:32:49Z"
+  repo_commit: "e5171de8b5d212c7ea3565cd1730a8770eda15f9"
+  repo_dirty: false
+  # 仅当 repo_dirty=true 时必填：说明为什么带着未提交改动上 DLC 仍是可复现的
+  dirty_reason: ""
+  description: "G0.5 2B FM-only RoboTwin clean 50 tasks, 8xH200, batch 32/GPU, 20k steps"
+
+training:
+  # 已由 train-infra 审核的训练 YAML 与 bash 启动器（宿主仓库路径）
+  config: "configs/task/robotwin_g05_fm_20k_dlc_8xh200_bs32.yaml"
+  config_sha256: "24667d50bf16ee7ee3bdd98a92ad45d14e2cb903a125b693ba3b2a63d62dde99"
+  launcher: "scripts/run/finetune.sh"
+  launcher_sha256: "bf96ea1fd5cdf6c7d60c45d968123fca67d9e5c660943df91a34e6a932e9401d"
+
+  # 容器内代码位置。code_delivery=mount 时必须被 role=code 的挂载覆盖；
+  # code_delivery=image 时表示代码已打进镜像（镜像必须包含 repo_commit 对应代码）。
+  container_code_root: "/mnt/shared/code/alex/GalaxeaVLA_fm"
+  # 容器内训练 YAML 路径；必须位于已挂载目录（mount）或代码根下（image）。
+  container_config: "/mnt/shared/code/alex/GalaxeaVLA_fm/configs/task/robotwin_g05_fm_20k_dlc_8xh200_bs32.yaml"
+  # 容器内实际启动命令（不要依赖宿主绝对路径；需要时先 cd 到容器代码目录）
+  command: |
+    set -e
+    mkdir -p /root/.local/share/uv/python /root/workspace/GalaxeaVLA
+    tar -C /root/.local/share/uv/python -xf /mnt/shared/code/alex/GalaxeaVLA_env/g05_python_310.tar
+    tar -C /root/workspace/GalaxeaVLA -xf /mnt/shared/code/alex/GalaxeaVLA_env/g05_venv.tar
+    cd /mnt/shared/code/alex/GalaxeaVLA_fm
+    bash scripts/run/finetune.sh 8 robotwin_g05_fm_20k_dlc_8xh200_bs32
+
+  # 以下三个路径由 train-infra 审核记录填入，需分别被 model/dataset/output 挂载覆盖
+  model_weights_path: "/mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt"
+  dataset_path: "/mnt/shared/datasets/robotwin"
+  run_root: "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_fm_8xh200"
+
+gates:
+  storage_planning:
+    status: passed
+    doc: "docs/storage.md"
+    doc_sha256: "36ea0278ef244fe526ae9e804080745395de7fad17ff7e07bb45233967ed62ec"
+  train_infra:
+    status: passed
+    review: "docs/dlc/train-infra-review-robotwin-fm.json"
+    review_sha256: "afe65793060045651012b7711d83fda2cfa07f42b19f5b01ddb5b9377ebec78d"
+  swanlab_api:
+    status: passed
+    evidence: "docs/dlc/swanlab-api-check-fm.json"
+    evidence_sha256: "7322bf06f3d3cc08343945e8244a94e8f44e13043177e662b08d9eac7c990920"
+
+dlc:
+  region: "cn-beijing"
+  endpoint: "pai-dlc.cn-beijing.aliyuncs.com"
+  job_type: PyTorchJob
+  resource_id: "quota1p18mbugdq4"
+  image: "zerith-registry-vpc.cn-beijing.cr.aliyuncs.com/data_model/starvla_train_orion:0819-flat"
+
+  priority: 1
+  replicas: 1
+  accessibility: PRIVATE
+
+  gpus: 8
+  cpu: "184"
+  memory: 1800Gi
+  shared_memory: 1800Gi
+
+  workspace_id: "431798"
+  job_max_running_time_minutes: 0
+  # mount: 代码在共享存储，由下面的 role=code 挂载提供；image: 代码已打进镜像
+  code_delivery: mount
+
+  vpc_id: "vpc-2zevybyrmwruqzlqbez77"
+  switch_id: "vsw-2zekcmj5rhhwudtlxkfus"
+  security_group_id: "sg-2zed9ba977yr6vvo4ynt"
+  default_route: ""
+  extended_cidrs: []
+
+  enable_rdma: true
+  enable_error_monitoring: false
+  # JindoFS/挂载高级参数（可留空）
+  options: ""
+  # 传给 DLC Settings 的额外字段（高级用法，可留空）
+  settings: {}
+
+  mounts:
+    # 模型权重：必须 ro，挂载路径要覆盖 training.model_weights_path
+    - name: model-weights
+      role: model
+      uri: "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/models/G05/"
+      mount_path: "/mnt/shared/models/G05"
+      access: ro
+      # 可选：OSS/CPFS 的挂载选项、角色链等（不需要就删掉或留空）
+      options: ""
+      role_arn: ""
+      role_chain: ""
+      enable_cache: false
+
+    # 数据集：建议 ro，挂载路径要覆盖 training.dataset_path
+    - name: dataset
+      role: dataset
+      uri: "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/datasets/robotwin/"
+      mount_path: "/mnt/shared/datasets/robotwin"
+      # rw: training rewrites the stats sidecar (robotwin_stats.json) in place
+      access: rw
+
+    # 训练代码：code_delivery=mount 时必须覆盖 training.container_code_root
+    - name: code
+      role: code
+      uri: "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/code/alex/GalaxeaVLA_fm/"
+      mount_path: "/mnt/shared/code/alex/GalaxeaVLA_fm"
+      access: rw
+
+    # 训练产物：必须 rw，挂载路径要覆盖 training.run_root
+    - name: runs
+      role: output
+      uri: "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/users/alex/GraspVLA-playground/smoke/GalaxeaVLA__dlc_fm_8xh200/"
+      mount_path: "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_fm_8xh200"
+      access: rw
+
+    # 训练环境：共享盘上的 Python 3.10 runtime + 12GB venv tar，ro
+    - name: env
+      role: cache
+      uri: "bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/code/alex/GalaxeaVLA_env/"
+      mount_path: "/mnt/shared/code/alex/GalaxeaVLA_env"
+      access: ro
+
+  # 非敏感环境变量；敏感变量只写变量名到 secret_envs
+  env:
+    G05_LOAD_DOTENV: "0"
+    G05_PYTHON: "/root/workspace/GalaxeaVLA/.venv/bin/python"
+    PYTHONPATH: "/mnt/shared/code/alex/GalaxeaVLA_fm/src"
+    LD_LIBRARY_PATH: "/root/workspace/GalaxeaVLA/.venv/lib/python3.10/site-packages/nvidia/npp/lib"
+    G05_OUTPUT_DIR: "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_fm_8xh200"
+    EXP_NAME: "robotwin_g05_fm_20k_bs32_20261221"
+    HF_HOME: "/tmp/g05_hf_home"
+    HF_HUB_OFFLINE: "1"
+    TRANSFORMERS_OFFLINE: "1"
+    PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+    OMP_NUM_THREADS: "1"
+    MKL_NUM_THREADS: "1"
+    NUMEXPR_NUM_THREADS: "1"
+    CV_NUM_THREADS: "1"
+
+  # 提交时从宿主环境读取；值不进 YAML，提交请求里以 private 变量注入
+  secret_envs:
+    - SWANLAB_API_KEY
+
+tracking:
+  swanlab:
+    project: "g05"
+    run_name: "robotwin_g05_fm_20k_bs32_20261221"
+    workspace: ""
+    mode: "online"
+    # online 模式必须填一个环境变量名；local/disabled/offline 可留空
+    api_key_env: "SWANLAB_API_KEY"
+    # check_swanlab_api.py 必须核对过这个文件
+    logger_file: "src/g05/utils/training/swanlab_native.py"
