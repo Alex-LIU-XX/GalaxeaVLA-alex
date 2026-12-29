@@ -54,6 +54,9 @@
 | [g05-libero-ar-finetune_2026-12-20.md](reports/g05-libero-ar-finetune_2026-12-20.md) | AR-only LIBERO fine-tune from `g05-base` on a single RTX 4090: 5,000 steps, final AR closed-loop success rate 383/400 (95.75%), configs, logs, and reproduction commands. |
 | [g05-2b-vs-08b-benchmark_2026-12-21.md](reports/g05-2b-vs-08b-benchmark_2026-12-21.md) | Qwen3.5-2B vs 0.8B backbone comparison: 5k AR fine-tune success (95.75% vs 6.00%), training throughput/VRAM, inference latency, and batch 1–32 sweeps. |
 | [g05-ar-lora-grpo-local-gpu-smoke_2026-12-28.md](reports/g05-ar-lora-grpo-local-gpu-smoke_2026-12-28.md) | G0.5 AR LoRA-GRPO 代码与本地 RTX 4090 8 步 smoke：task9 4 提示 × G=4，WM 奖励 0.1474→0.1606（仅链路/优化信号），adapter 40MB 可回读；非闭环成功率。 |
+| [g05-base-grpo-gpu-optimization_2026-12-29.md](reports/g05-base-grpo-gpu-optimization_2026-12-29.md) | G0.5 base + task9 WM LoRA-GRPO 的 GPU 利用率/吞吐优化：bf16 权重常驻 + LIBERO 动作组约束解码（36–39→18 token）+ GC freeze；步时 1.525→0.82 s（1.86×），采样 2.46×，P90 GPU util 70.8→80.6%，峰值显存 15.0 GB。 |
+| [g05-base-ar-lora-grpo-task9-10k_2026-12-29.md](reports/g05-base-ar-lora-grpo-task9-10k_2026-12-29.md) | G0.5 base 未微调权重 + task9 v3.3 WM 奖励 10k LoRA-GRPO（bf16 + 约束 18 token，0.81 s/step）：固定验证 WM 奖励 0.0687→0.1405，但 held-out 闭环 base 16/20 (80%) / zero-init 17/20 / RL final 1/20 (5%) / RL best 0/20（**负结果：WM 奖励 hacking/错位**）；网页可视化：`http://127.0.0.1:8772/index.html`。 |
+| [g05-ar-lora-grpo-task9-10k_2026-12-29.md](reports/g05-ar-lora-grpo-task9-10k_2026-12-29.md) | G0.5 AR LoRA-GRPO task9 **10,000 步**（G=8 候选轨迹、16 训练 + 4 验证提示、自适应 KL、缓存 prompt embedding）；固定验证 WM 奖励 0.1122→0.1148（best 0.1159@1k）；闭环 held-out init 20–39：base 20/20（90.7 步）vs RL 20/20（84.6 步，−6.7%，p=0.0195）。 |
 
 ## Benchmark Reports
 
