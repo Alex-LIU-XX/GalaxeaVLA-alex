@@ -180,3 +180,5 @@ ENV_SETUP_NOTES.md
 # local scratch task notes and generated training-status page
 /temp.md
 /docs/local/
+# local generated RL/eval viewer outputs
+/results/
