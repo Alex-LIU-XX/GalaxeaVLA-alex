@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G0.5 预测轨迹 × 世界模型 · 32 步动作块打分可视化</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232563eb'/%3E%3Cpath d='M4 17c3-7 5-9 8-5s5 2 8-5' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#overview" aria-label="回到总览">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17c3-7 5-9 8-5s5 2 8-5"></path><circle cx="5" cy="17" r="1.6"></circle><circle cx="19" cy="7" r="1.6"></circle></svg>
+    </span>
+    <span class="brand-text"><strong>GalaxeaVLA × vla-wm</strong><span>G0.5 trajectories · task9 WM · 32-action scoring</span></span>
+  </a>
+  <div class="top-right">
+    <span class="top-pill">policy <strong>G0.5 base / RL final</strong></span>
+    <span class="top-pill">WM <strong>task9 v3.3 best@23k</strong></span>
+    <span class="top-pill">chunk <strong>32 × 7D OSC</strong></span>
+  </div>
+</header>
+
+<main class="view">
+  <section class="hero card">
+    <div class="hero-copy">
+      <div class="eyebrow">PER-TRAJECTORY WORLD-MODEL SCORING · FULL 32-ACTION CHUNK</div>
+      <h1>G0.5 预测的每条轨迹<br><span>用 32 个动作的动作块打分</span></h1>
+      <p class="hero-sub">对 LIBERO-Goal task9 的 <strong>20 个 prompt</strong>（16 train + 4 eval），用 G0.5 policy 每个 prompt 采样 <strong>G=8 条</strong> 32-step AR action chunk（temperature=1.0、同训练约束语法 18 tokens，<strong>32×7D OSC 动作</strong>）。每条轨迹用冻结 <strong>task9 v3.3 best@23k 世界模型</strong>逐步滚动打分：<code>R<sub>k</sub> = p(ẑ<sub>k</sub>) − p(ẑ<sub>0</sub>)</code>，k=1…32；<strong>完整动作块打分 R<sub>32</sub></strong>（本页默认）与 RL 训练实际用的 <strong>前 10 步奖励 R<sub>10</sub></strong> 并排对比，同时展示 Base G0.5 与 RL final 两套策略。</p>
+      <div class="hero-chips">
+        <span class="hero-chip">prompts <strong>20（16 train + 4 eval）</strong></span>
+        <span class="hero-chip">候选 <strong>G=8 / prompt · 320 trajectories</strong></span>
+        <span class="hero-chip">动作块 <strong>32 × 7D OSC · 18 action tokens</strong></span>
+        <span class="hero-chip">打分 <strong>R32 = p(ẑ₃₂) − p(ẑ₀)</strong></span>
+        <span class="hero-chip">对比 <strong>R10（训练奖励） vs R32（完整32动作）</strong></span>
+      </div>
+    </div>
+    <div class="hero-kpis" id="heroKpis"></div>
+  </section>
+
+  <div class="warn-banner" id="warnBanner"></div>
+
+  <nav class="tabbar card" id="tabbar" aria-label="轨迹打分视图">
+    <button type="button" class="tab active" data-tab="overview">1. 总览对比</button>
+    <button type="button" class="tab" data-tab="explorer">2. 逐轨迹查看</button>
+    <button type="button" class="tab" data-tab="table">3. 全部轨迹表</button>
+    <button type="button" class="tab" data-tab="method">4. 打分方法与说明</button>
+  </nav>
+
+  <!-- ===================== Overview ===================== -->
+  <section class="panel active" id="panel-overview">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">OVERVIEW · R10 (TRAIN) vs R32 (FULL 32-ACTION CHUNK)</div>
+        <h2>Base vs RL final：320 条预测轨迹的 32 步打分总体对比</h2>
+        <p class="sub">每一条点 = 一个 prompt 的一条 G=8 候选 32-step 动作轨迹。R32 使用完整 32 个动作滚动世界模型；R10 是训练时用的前 10 步奖励（同一 prefix 曲线上的 k=10 点）。所有分布、散点和 per-prompt 对比都可以在下方交互查看。</p>
+      </div>
+    </div>
+    <div class="summary-row" id="overviewSummary"></div>
+    <div class="chart-grid-two">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>R10 vs R32 分布（160 条轨迹 / 模型）</h3><p class="sub">箱线 + 全部点；蓝=Base G0.5，橙=RL final。R32 使用完整 32 步动作块打分，R10 只用前 10 步。</p></div></div>
+        <div class="chart" id="chartDist" style="min-height:340px"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>每条轨迹的 R10 — R32 散点</h3><p class="sub">x=R10（训练奖励），y=R32（完整 32 动作）；点颜色=模型。若两点/两次排序高度一致应沿对角线分布；实际相关性见下方。</p></div></div>
+        <div class="chart" id="chartScatter" style="min-height:340px"></div>
+      </div>
+    </div>
+    <div class="chart-grid-two">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>每个 prompt 的平均 R32（完整 32 步动作打分）</h3><p class="sub">横轴 init_state × demo step；蓝=Base，橙=RL final；每组 8 条候选取均值。</p></div></div>
+        <div class="chart" id="chartPromptR32" style="min-height:340px"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>每个 prompt 的平均 R10（训练前 10 步奖励）</h3><p class="sub">RL final 在 10 步奖励上大幅高于 Base；但换到 32 步 R32，两者均值几乎相同（见右侧洞察）。</p></div></div>
+        <div class="chart" id="chartPromptR10" style="min-height:340px"></div>
+      </div>
+    </div>
+    <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+      <div class="card-head"><div><h3>关键观察：10 步奖励与 32 步完整动作打分不是一回事</h3><p class="sub">2026-12-29 重新对 G0.5 base 与 RL final 采样的 G=8 ×20 prompt 轨迹做 32 步前缀打分。</p></div></div>
+      <div class="insight-grid" id="overviewInsights"></div>
+    </div>
+  </section>
+
+  <!-- ===================== Explorer ===================== -->
+  <section class="panel" id="panel-explorer">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">PER-PROMPT / PER-TRAJECTORY EXPLORER</div>
+        <h2>逐轨迹查看：8 条候选的 32 步打分、前缀曲线与 32 个动作</h2>
+        <p class="sub">选择 prompt 与 policy（Base G0.5 或 RL final），查看每条候选的 R32 / R10 / p(ẑₖ) 曲线与完整 32×7D 动作块。点击候选卡片切换下方所选轨迹的 32 步动作曲线与 token 明细。</p>
+      </div>
+    </div>
+    <div class="card" style="padding:14px 16px 12px;margin-bottom:13px">
+      <div class="card-head" style="margin-bottom:8px">
+        <div><h3>选择 prompt（20 个：16 train + 4 eval）</h3><p class="sub">每个 prompt 都用相同采样种子分别让 Base G0.5 / RL final 各采 8 条 32-step 轨迹。</p></div>
+        <div class="model-toggle" id="modelToggle">
+          <button type="button" data-model="base" class="active">Base G0.5（未微调）</button>
+          <button type="button" data-model="rl_final" class="rl">RL final（step 10000）</button>
+        </div>
+      </div>
+      <div class="prompt-chooser" id="promptChooser"></div>
+    </div>
+
+    <div class="chart-grid-two">
+      <div class="card" style="padding:14px 16px 12px;margin-bottom:13px">
+        <div class="card-head" style="margin-bottom:8px"><div><h3>当前 prompt 观测与元信息</h3><p class="sub">图像为 exterior 256×256 当前帧；WM 同时输入 state7 与候选 32 步动作。</p></div></div>
+        <div class="prompt-detail">
+          <img id="promptImg" alt="prompt frame" src="">
+          <div class="kv-grid" id="promptMeta"></div>
+        </div>
+      </div>
+      <div class="card" style="padding:14px 16px 12px;margin-bottom:13px">
+        <div class="card-head" style="margin-bottom:8px"><div><h3>8 条候选打分（R32 vs R10）</h3><p class="sub">点击下方候选卡片或表格行切换所选轨迹；R32 为满 32 个动作的奖励，R10 为前 10 个动作（训练奖励）。</p></div></div>
+        <div class="mini-metrics" id="promptScoreStats"></div>
+        <div class="section-note" id="promptScoreNote"></div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:15px 17px 13px;margin-bottom:13px">
+      <div class="card-head" style="margin-bottom:6px"><div><h3>候选轨迹卡片（G=8）</h3><p class="sub">大数字 = R32（完整 32 步）；小字 = R10 与 rank10；颜色条按 R32 相对组内最大值填充。点击选中。</p></div></div>
+      <div class="cand-grid" id="candGrid"></div>
+    </div>
+
+    <div class="chart-grid-two">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>8 条候选：R32（32 步） vs R10（10 步）</h3><p class="sub">同一 prompt 的 8 条轨迹；横向虚线为 0。R32 与 R10 的排名差异见候选卡片/明细表。</p></div></div>
+        <div class="chart" id="chartGroupScores" style="min-height:330px"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>所选 prompt 的逐动作前缀打分曲线 R<sub>k</sub>（k=1…32）</h3><p class="sub">x=k 表示只把轨迹前 k 个动作送入 WM：z<sub>k</sub>=transition(z0, a<sub>1:k</sub>)，R<sub>k</sub>=p(ẑ<sub>k</sub>)−p(z0)。粗线=当前选中候选 #<span id="selCandInline">1</span>；竖线 k=10（训练奖励）与 k=32（完整动作块）。</p></div></div>
+        <div class="chart" id="chartPrefixCurves" style="min-height:330px"></div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:15px 17px 13px;margin-bottom:13px">
+      <div class="card-head" style="margin-bottom:9px"><div><h3>选中轨迹详情 · 候选 #<span id="selCandTitle">1</span></h3><p class="sub">右侧为完整 32 步 7D 动作块曲线；动作来自 G0.5 AR 18-token 解码后的 <code>right_ee_pose</code> 6D + gripper hold。前缀曲线峰值不一定出现在 k=32。</p></div></div>
+      <div class="mini-metrics" id="selMetrics" style="margin-bottom:10px"></div>
+      <div class="chart-grid-two" style="margin-bottom:0">
+        <div><div class="eyebrow" style="margin-bottom:3px">动作块 32 步 · 位置/平移分量 0,1,2（Δx / Δy / Δz）</div><div class="chart" id="chartActionPos" style="min-height:285px"></div></div>
+        <div><div class="eyebrow" style="margin-bottom:3px">动作块 32 步 · 旋转分量 3,4,5 + gripper 6（右轴）</div><div class="chart" id="chartActionRotGrip" style="min-height:285px"></div></div>
+      </div>
+      <div class="section-note">动作维度：<code>a0..a5 = right_ee_pose[0..5]</code>（LIBERO 7D OSC 动作前 6 维），<code>a6 = right_gripper</code> 在当前约束语法下缺失 → 使用 hold sentinel = <strong>−1</strong>，所以 gripper 曲线恒为 −1。动作值直接输入世界模型（WM 自己按训练 action stats 归一化）。</div>
+    </div>
+
+    <div class="card" style="padding:15px 17px 13px;margin-bottom:13px">
+      <div class="card-head" style="margin-bottom:6px"><div><h3>选中轨迹 · 18-token 约束动作代码与明细</h3><p class="sub">G0.5 生成的是离散动作 token：<code>&lt;right_control_0&gt; + 8 code + &lt;right_control_1&gt; + 8 code</code>；下表 16 个 code 对应 4096 码本编号。</p></div></div>
+      <div id="selCodes"></div>
+      <div class="table-scroll" style="margin-top:10px"><table class="metric-table traj-table" id="candTable"></table></div>
+      <div class="section-note">R10 = p_curve[:,10] − p0；R32 = p_curve[:,32] − p0；peak 与 argmax k 来自 k=1..32 前缀曲线；路径长度/求和基于 32 步动作前 3 维。</div>
+    </div>
+  </section>
+
+  <!-- ===================== Table ===================== -->
+  <section class="panel" id="panel-table">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">ALL TRAJECTORIES &amp; PER-PROMPT SUMMARY</div>
+        <h2>全部轨迹数据表：20 prompt × 8 候选 × 2 模型</h2>
+        <p class="sub">按 prompt 汇总（上）与 160 条单模型轨迹明细（下）；可切换模型、split，点击表头按 R32 / R10 / Δ 等排序。</p>
+      </div>
+    </div>
+    <div class="card table-card">
+      <div class="card-head"><div><h3>每个 prompt 的 summary（Base vs RL final）</h3><p class="sub">mean/±std 为该 prompt 8 条候选的均值；R10-top1 与 R32-top1 是否同一个候选。</p></div></div>
+      <div class="table-scroll" style="max-height:420px"><table class="metric-table traj-table" id="promptSummaryTable"></table></div>
+    </div>
+    <div class="card table-card">
+      <div class="card-head">
+        <div><h3>全部轨迹明细（可排序）</h3><p class="sub">R32 = 完整 32 步动作块打分；R10 = 训练前 10 步；Δ = R32 − R10；rank32 / rank10 为同一 prompt 内 G=8 降序排名（1=最高）。</p></div>
+        <div class="toolbar">
+          <div class="model-toggle" id="tableModelToggle">
+            <button type="button" data-model="base" class="active">Base G0.5</button>
+            <button type="button" data-model="rl_final" class="rl">RL final</button>
+          </div>
+          <label>split
+            <select id="tableSplit"><option value="all">all (20)</option><option value="train">train (16)</option><option value="eval">eval (4)</option></select>
+          </label>
+          <label>排序
+            <select id="tableSort">
+              <option value="R32_desc">R32 从高到低</option>
+              <option value="R32_asc">R32 从低到高</option>
+              <option value="R10_desc">R10 从高到低</option>
+              <option value="R10_asc">R10 从低到高</option>
+              <option value="delta_desc">R32−R10 从高到低</option>
+              <option value="delta_asc">R32−R10 从低到高</option>
+              <option value="prompt">prompt 顺序</option>
+            </select>
+          </label>
+          <span class="sub" id="tableCount"></span>
+        </div>
+      </div>
+      <div class="table-scroll" style="max-height:600px"><table class="metric-table traj-table" id="allTrajTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== Method ===================== -->
+  <section class="panel" id="panel-method">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">METHOD · SCORING DEFINITION &amp; CAVEATS</div>
+        <h2>每条轨迹是怎么采出来、怎么用 32 个动作打分的？</h2>
+        <p class="sub">本页是对 G0.5 轨迹的离线重采样 + 32 步世界模型前缀打分可视化，不改变已经训练的模型；采样与打分都用固定随机种子保证可复现。</p>
+      </div>
+    </div>
+    <div class="chart-grid-two">
+      <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+        <div class="card-head"><div><h3>1) G0.5 预测轨迹的采样</h3></div></div>
+        <ul class="note-list">
+          <li><b>prompt：</b>直接复用 10k base RL 实验的 20 个 prompt：16 个训练 prompt（init states 0–3 × demo replay steps 10/25/40/55）+ 4 个 eval prompt（init 4 × 同 4 个 step），每个 prompt 有当前帧 256×256、state7 与 gripper hold 命令。</li>
+          <li><b>策略：</b>Base G0.5 = 未微调 <code>g05-base</code> + bf16 AR-only LIBERO task config；RL final = 同一 base + 10k 训练后的 <code>lora_adapter.pt</code>（rank 16 / alpha 32，187 模块）。</li>
+          <li><b>采样：</b>每个 prompt 采样 <b>G=8</b> 条 32-step AR action chunk；temperature=1.0、top_k=0、top_p=1.0，固定 padding/约束动作语法：<code>&lt;right_control_0&gt; + 8 codes + &lt;right_control_1&gt; + 8 codes = 18 tokens</code>，只采样 4096 codebook。</li>
+          <li><b>动作块：</b>token 解码 → <code>decode_ar</code> + LIBERO postprocess → <code>[8, 32, 7]</code> 7D OSC 动作（前 6 维 <code>right_ee_pose</code>，第 7 维 gripper 当前为 hold sentinel -1）。两个模型使用相同 prompt 与相同随机种子（<code>20261229 + prompt_index*1000</code>），所以可以直接对比。</li>
+        </ul>
+      </div>
+      <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+        <div class="card-head"><div><h3>2) 用 32 个动作滚动世界模型打分</h3></div></div>
+        <div class="formula-box">
+<span class="hl">z<sub>0</sub></span> = ACValuePredictorV31.encode( VJEPA(frame), state7 )<br>
+<span class="hl">z<sub>k</sub></span> = transition( z<sub>0</sub>, a<sub>1:k</sub>, normalize(a<sub>1:k</sub>), length=k ) &nbsp; (k=1..32)<br>
+<span class="hl">p̂<sub>k</sub></span> = process( z<sub>k</sub> ) &nbsp;&nbsp;&nbsp; <span class="hl">R<sub>k</sub></span> = p̂<sub>k</sub> − p̂<sub>0</sub><br>
+<span class="hl">R<sub>10</sub></span> = R at k=10 (训练奖励) &nbsp;&nbsp; <span class="hl">R<sub>32</sub></span> = R at k=32 (完整 32 动作块)
+        </div>
+        <ul class="note-list">
+          <li><b>世界模型：</b>冻结 task9 v3.3 best@23k（seed0_best）+ VJEPA 2-AC ViT-g encoder；<code>ACValuePredictorV31</code> 支持 action length L=10..32，因此可以直接把完整 32 个动作作为条件送进 <code>transition</code>。所有操作在 <code>torch.no_grad()</code> + bf16 autocast 下进行。</li>
+          <li><b>每条轨迹一个分数：</b>本页主分数是完整动作块的 <b>R<sub>32</sub></b> = 用满 32 个动作后预测进度的增量；同时计算 R<sub>10</sub>（训练时用的前 10 步）与完整前缀曲线 R<sub>k</sub>（k=1..32）。</li>
+          <li><b>按组相对优势（如果用于 RL）：</b>若用 R<sub>32</sub> 做奖励，同一 prompt 8 条候选的相对优势为 <code>A_i = (R32_i − mean)/std</code>；这与训练时的 R<sub>10</sub> 排名可能非常不同（见总览相关性）。</li>
+          <li><b>注意：</b>WM 输出是潜空间预测进度分，不是环境成功；R<sub>32</sub> 均值接近 0.32 并不保证闭环任务更好。R<sub>32</sub> 只是把世界模型条件从 10 步延长到 32 步，不改变 WM 权重。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+      <div class="card-head"><div><h3>3) 观察到什么？对训练/奖励设计的含义</h3></div></div>
+      <div id="methodStats" class="insight-grid"></div>
+      <div class="warn-mini" style="margin-top:10px">结论边界：20 prompts × 8 候选 × 2 models = 320 条轨迹，单 seed（每 prompt 固定 seed），温度 1.0；不是完整 LIBERO 测试集。R32 均值两者接近，但 RL final 的 R10 显著更高；32 步前缀曲线往往在 10–20 步后进入平台，继续加动作的边际分数递减，这解释了为什么 10 步奖励与 32 步完整打分排序一致性有限（Base ρ≈0.36，Top-1 只 3/20 一致）。</div>
+    </div>
+    <div class="chart-grid-two">
+      <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+        <div class="card-head"><div><h3>复现与文件</h3></div></div>
+        <div class="formula-box">cd /root/workspace/GalaxeaVLA &amp;&amp; source .env<br>
+# 1) 采样两条 policy 的 G=8 ×20 prompts 并计算 R_k(k=1..32)（本页数据）<br>
+.venv/bin/python tools/generate_g05_trajectory_scores.py<br>
+# 2) 构建静态 viewer（读 results/g05_traj_score/score_data.json）<br>
+python3 tools/build_g05_traj_score_viewer.py<br>
+# 3) 启动本页（默认 8773）<br>
+bash scripts/serve_g05_traj_score_viewer.sh 8773</div>
+        <div class="kv-grid" id="artifactPaths" style="margin-top:9px"></div>
+      </div>
+      <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+        <div class="card-head"><div><h3>相关报告与页面</h3></div></div>
+        <div id="reportLinks" style="display:grid;gap:8px"></div>
+        <ul class="note-list" style="margin-top:8px">
+          <li>G0.5 base × task9 WM 10k RL 训练与闭环负结果：<a href="http://127.0.0.1:8772/index.html" target="_blank" rel="noopener">http://127.0.0.1:8772/index.html</a></li>
+          <li>原始报告：<code>docs/reports/g05-base-ar-lora-grpo-task9-10k_2026-12-29.md</code>、<code>docs/reports/g05-base-grpo-gpu-optimization_2026-12-29.md</code>（本 viewer 的 reports/ 目录也有副本）</li>
+          <li>本页数据：<code>results/g05_traj_score/score_data.json</code>（约 1.5 MB，可直接加载分析）；图像：<code>results/g05_traj_score/images/prompts/</code>。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="pagefoot">
+  <span>GalaxeaVLA × vla-wm · G0.5 per-trajectory 32-action world-model scoring</span>
+  <span>20 prompts × G=8 × 2 models · task9 v3.3 best@23k · 2026-12-29</span>
+</footer>
+
+<script src="assets/plotly.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
