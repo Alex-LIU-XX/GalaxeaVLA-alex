@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -111,3 +111,43 @@ def collect_task9_prompts(
             f"(task={task.language}, len(demo)={total_steps})"
         )
     return prompts
+
+def collect_task9_prompt_set(
+    *,
+    task_index: int = 7,
+    init_state_indices: List[int],
+    demo_keys: Optional[List[str]] = None,
+    prompt_steps: List[int] | None = None,
+    num_steps_wait: int = 10,
+    seed: int = 7,
+    demo_actions_path: str = "/root/workspace/vla-wm/data/task9_demo_actions.npz",
+) -> List[Dict[str, Any]]:
+    """Collect prompts from multiple official init states / demo episodes.
+
+    Each init state contributes len(prompt_steps) snapshots; prompt_id is
+    reassigned sequentially across the combined set.  demo_keys defaults to
+    ep{383+i}_a which matches the official LIBERO-Goal task9 demo order.
+    """
+    inits = [int(x) for x in init_state_indices]
+    if demo_keys is None:
+        demo_keys = [f"ep{383 + i}_a" for i in inits]
+    if len(demo_keys) != len(inits):
+        raise ValueError(f"demo_keys len {len(demo_keys)} != init_state_indices len {len(inits)}")
+    combined: List[Dict[str, Any]] = []
+    for init_idx, demo_key in zip(inits, demo_keys):
+        part = collect_task9_prompts(
+            task_index=int(task_index),
+            init_state_index=int(init_idx),
+            prompt_steps=prompt_steps,
+            num_steps_wait=int(num_steps_wait),
+            seed=int(seed),
+            demo_actions_path=demo_actions_path,
+            demo_key=str(demo_key),
+        )
+        for p in part:
+            q = dict(p)
+            q["prompt_id"] = len(combined)
+            q["init_state_index"] = int(init_idx)
+            q["demo_key"] = str(demo_key)
+            combined.append(q)
+    return combined

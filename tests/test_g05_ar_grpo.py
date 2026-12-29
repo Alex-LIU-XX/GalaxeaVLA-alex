@@ -182,3 +182,37 @@ def test_lora_include_output_proj():
     assert "output_proj" in adapters and "q_proj" in adapters
     assert isinstance(base.output_proj, LoRALinear)
     assert all(a.lora_A.shape[0] == 2 and a.lora_B.shape[1] == 2 for a in adapters.values())
+
+
+def test_build_action_grammar_layout_for_right_control():
+    from types import SimpleNamespace
+    from g05.rl.ar_policy import build_action_grammar
+
+    mapping = {f"<action{i:04d}>": 1000 + i for i in range(4096)}
+    mapping.update({"<left_control_0>": 6000, "<right_control_0>": 6001,
+                    "<left_control_1>": 6002, "<right_control_1>": 6003})
+    class RawTok:
+        def token_to_id(self, s):
+            return mapping.get(s)
+    class Tok:
+        _tokenizer = RawTok()
+        def encode(self, s, add_special_tokens=False):
+            assert s == "|"
+            return [91]
+    serializer = SimpleNamespace(nn_key_names=["left_control", "right_control"],
+                                code_len=8, num_residuals=2, max_residuals=2)
+    action_tok = SimpleNamespace(serializer=serializer, _codebook_size=4096,
+                                 config={"num_residuals": 2})
+    policy = SimpleNamespace(
+        processor=SimpleNamespace(action_tokenizer=action_tok, tokenizer=Tok()),
+        _get_action_stop_token_ids=lambda: [248044, 91],
+    )
+    g = build_action_grammar(policy, active_nn_keys=["right_control"])
+    assert len(g["slots"]) == 18
+    assert g["marker_positions"] == [0, 9]
+    assert len(g["code_positions"]) == 16
+    assert [g["slots"][i][1] for i in g["marker_positions"]] == [6001, 6003]
+    assert g["code_ids"][0] == 1000 and g["code_ids"][-1] == 5095
+    assert g["stop_token_id"] == 91
+    assert int(g["token_to_code"][1000]) == 0
+    assert int(g["token_to_code"][5095]) == 4095

@@ -116,6 +116,7 @@ async def run_parallel_task(
     embodiment_type: str | None,
     save_videos: bool = False,
     output_dir: Path = Path("outputs/libero_parallel_eval"),
+    init_state_start: int = 0,
 ) -> dict[str, Any]:
     """Run parallel evaluation.
 
@@ -130,6 +131,7 @@ async def run_parallel_task(
     """
     trial_successes: dict[int, bool] = {}
     trial_infer_calls: dict[int, int] = {}
+    trial_steps: dict[int, int] = {}
     trial_replay_images: dict[int, list] = {}
     completed = 0
     next_trial_idx = 0
@@ -147,6 +149,7 @@ async def run_parallel_task(
             return None
         trial_successes[tid] = success
         trial_infer_calls[tid] = env_infer_calls[env_idx]
+        trial_steps[tid] = int(env_step_count[env_idx])
         if save_videos:
             trial_replay_images[tid] = list(env_replay[env_idx])
         completed += 1
@@ -447,6 +450,16 @@ async def run_parallel_task(
         "total_episodes": num_trials,
         "success_rate": successes / num_trials if num_trials > 0 else 0.0,
         "infer_calls": sum(trial_infer_calls.values()),
+        "trials": [
+            {
+                "trial_id": int(tid),
+                "init_state_index": int(init_state_start) + int(tid),
+                "success": bool(trial_successes[tid]),
+                "steps": int(trial_steps.get(tid, -1)),
+                "infer_calls": int(trial_infer_calls.get(tid, 0)),
+            }
+            for tid in sorted(trial_successes)
+        ],
     }
 
     if save_videos:
@@ -485,6 +498,7 @@ async def evaluate(args, cfg, embodiment_type: str | None) -> dict[str, Any]:
         "task_suite_name": args.task_suite_name,
         "task_ids": task_ids,
         "num_trials_per_task": args.num_trials_per_task,
+        "init_state_start": int(getattr(args, "init_state_start", 0) or 0),
         "num_parallel": args.num_parallel,
         "num_steps_wait": args.num_steps_wait,
         "embodiment_type": embodiment_type,
@@ -507,7 +521,9 @@ async def evaluate(args, cfg, embodiment_type: str | None) -> dict[str, Any]:
 
         for task_id in tqdm(task_ids, desc="Tasks"):
             task = task_suite.get_task(task_id)
-            initial_states = task_suite.get_task_init_states(task_id)
+            all_initial_states = task_suite.get_task_init_states(task_id)
+            init_start = int(getattr(args, "init_state_start", 0) or 0)
+            initial_states = all_initial_states[init_start:]
             task_description = task.language
             if len(initial_states) < args.num_trials_per_task:
                 logger.warning(
@@ -540,6 +556,7 @@ async def evaluate(args, cfg, embodiment_type: str | None) -> dict[str, Any]:
                     embodiment_type=embodiment_type,
                     save_videos=args.save_videos,
                     output_dir=args.output_dir,
+                    init_state_start=init_start,
                 )
             finally:
                 await asyncio.to_thread(vec_env.close)
@@ -576,6 +593,7 @@ def parse_args():
     parser.add_argument("--num_steps_wait", type=int, default=10)
     parser.add_argument("--embodiment_type", default="libero")
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--init_state_start", type=int, default=0)
     parser.add_argument("--timeout_s", type=float, default=300.0)
     parser.add_argument("--output_dir", type=Path, default=Path("outputs/libero_parallel_eval"))
     parser.add_argument("--save_videos", action="store_true")

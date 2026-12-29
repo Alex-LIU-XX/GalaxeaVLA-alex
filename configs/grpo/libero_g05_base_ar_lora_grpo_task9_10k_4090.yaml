@@ -1,0 +1,119 @@
+# Local single-RTX-4090 LoRA-GRPO (10k steps) from UNFINETUNED G0.5 base on LIBERO-Goal task9 (turn on the stove).
+# Base checkpoint: /mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt
+# AR-only LIBERO layout: configs/task/libero_g05_ar_bs8_8bit_4090.yaml (27D padded groups, obs_size=1, predict_cot=false).
+# Training definition:
+#   - 16 train prompt states: init states 0-3 x demo replay steps [10,25,40,55]
+#   - 4 held-out validation prompt states: init state 4 x [10,25,40,55]
+#   - Each step samples G=8 AR action chunks (32-step trajectory chunks) for one prompt,
+#     scores each with the frozen task9 v3.3 best@23k world model progress delta on the
+#     first L_e=10 executable steps, computes group-relative advantages, and updates LoRA.
+#   - Periodic fixed-prompt WM validation every 1000 steps; best adapter saved as lora_best.pt.
+# Closed-loop LIBERO evaluation is run separately after training with held-out init states.
+run:
+  name: g05_base_ar_lora_grpo_task9_10k
+  seed: 7
+  max_steps: 10000
+  prompts_per_step: 1
+  group_size: 8
+  save_every: 2000
+  log_every: 50
+  deterministic: false
+  device: cuda
+
+policy:
+  checkpoint: /mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt
+  task_config: configs/task/libero_g05_base_ar_rl_bf16.yaml
+  stats_path: ""
+  require_ar_only: true
+
+lora:
+  enabled: true
+  rank: 16
+  alpha: 32.0
+  dropout: 0.0
+  train_output_proj: true
+  targets:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+    - out_proj
+    - in_proj_qkv
+    - in_proj_z
+    - in_proj_b
+    - in_proj_a
+    - output_proj
+
+sampling:
+  temperature: 1.0
+  top_k: 0
+  top_p: 1.0
+  max_new_tokens: 64
+  # LIBERO only uses right_control (right_ee_pose); force right_control markers and
+  # restrict logits to the action codebook. Left_control/lower/gripper groups are unused.
+  constrain_action_keys: [right_control]
+
+grpo:
+  clip_ratio: 0.2
+  kl_beta: 0.5
+  adaptive_kl: true
+  kl_target: 0.05
+  kl_adapt_gain: 1.5
+  kl_beta_min: 0.05
+  kl_beta_max: 5.0
+  kl_type: k3
+  advantage_eps: 1e-6
+  min_group_std: 1e-4
+  normalize_advantages: true
+  filter_zero_variance: true
+  loss_agg: token_mean
+  max_grad_norm: 1.0
+
+optimizer:
+  lr: 5.0e-5
+  lr_schedule: cosine
+  min_lr_ratio: 0.1
+  weight_decay: 0.0
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+
+optimization:
+  cache_prompt_embeds: true
+  reuse_current_as_old: true
+  disable_vlm_checkpointing: true
+  gc_freeze: true
+
+reward:
+  type: world_model_task9
+  vla_wm_root: /root/workspace/vla-wm
+  vjepa_checkpoint: /mnt/data/wm_robust_vla_weights/vjepa2_ac/vjepa2-ac-vitg.pt
+  world_model_checkpoint: /mnt/data/wm_robust_vla_weights/task9_vjepa_value_v33_scale/task9_vjepa_value_v33_scale_seed0_best.pt
+  action_stats_json: /mnt/data/wm_robust_vla_data/jepa_ac/task9_v33_scale/meta_raw_action.json
+  action_len: 10
+  vla_wm_python_paths:
+    - /root/workspace/vla-wm/src/vjepa2_code
+    - /root/workspace/vla-wm/tools
+  prompt_source: libero_goal_task9_demo
+  task_index: 7
+  init_state_index: 0
+  demo_key: ep383_a
+  prompt_init_state_indices: [0, 1, 2, 3]
+  prompt_demo_keys: [ep383_a, ep384_a, ep385_a, ep386_a]
+  prompt_steps: [10, 25, 40, 55]
+  eval_init_state_indices: [4]
+  eval_demo_keys: [ep387_a]
+  eval_prompt_steps: [10, 25, 40, 55]
+  num_steps_wait: 10
+  demo_actions_path: /root/workspace/vla-wm/data/task9_demo_actions.npz
+  prompt_seed: 7
+
+evaluation:
+  fixed_prompt_eval: true
+  eval_seed: 1234
+  eval_every: 1000
+
+output:
+  run_dir: ""

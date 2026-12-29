@@ -906,36 +906,67 @@ class G05Policy(BasePolicy):
 
         # AR action (discrete)
         if self.discrete_action:
-            _sync_if_cuda_available()
-            t_ar0 = time.monotonic()
-            ar_out = self.model.inference_ar(
-                state.last_hidden,
-                state.attention_mask,
-                state.pixel_values,
-                past_key_values=state.kv_cache,
-                return_kv_cache=True,
-                stop_token_ids=self._get_action_stop_token_ids(),
-                max_new_tokens=self._get_action_generation_max_new_tokens(),
+            ar_cfg = getattr(self.model_config, "ar", None)
+            constrain_keys = (
+                list(ar_cfg.get("constrain_action_keys", []) or [])
+                if ar_cfg is not None
+                else []
             )
-            _sync_if_cuda_available()
-            timing["ar_decode_ms"] = (time.monotonic() - t_ar0) * 1000.0
-            # Sync state: in the non-BAR path, past_key_values is appended in place.
-            # attention_mask / position_ids must grow together, otherwise the final
-            # invariant assertion fails.
-            new_am = ar_out.get("attention_mask")
-            if new_am is not None:
-                state.attention_mask = new_am
-                state.position_ids = self.model.mask_helper.compute_position_ids(new_am)
-            state.kv_cache = ar_out.get("past_key_values", state.kv_cache)
-            state.last_hidden = ar_out.get("last_hidden", state.last_hidden)
-            gen_ids = ar_out["generated_ids"]
-            # Build full ids (input + CoT + action) so decode_ar can find "Action: "
-            prefix_parts = [state.input_ids]
-            if state.generated_ids is not None:
-                prefix_parts.append(state.generated_ids)
-            prefix = torch.cat(prefix_parts, dim=1)
-            full_ids = torch.cat([prefix, gen_ids], dim=1)
-            gen_list = [full_ids[i] for i in range(full_ids.size(0))]
+            if constrain_keys and not self.predict_cot:
+                _sync_if_cuda_available()
+                t_ar0 = time.monotonic()
+                from g05.rl.ar_policy import _sample_action_tokens_grammar, build_action_grammar
+
+                cache = getattr(self, "_constrained_grammar_cache", None)
+                if cache is None:
+                    cache = {}
+                    self._constrained_grammar_cache = cache
+                gkey = tuple(str(k) for k in constrain_keys)
+                grammar = cache.get(gkey)
+                if grammar is None:
+                    grammar = build_action_grammar(self, active_nn_keys=gkey)
+                    cache[gkey] = grammar
+                sampled = _sample_action_tokens_grammar(
+                    self, state, grammar, temperature=0.0, top_k=0, top_p=1.0
+                )
+                _sync_if_cuda_available()
+                timing["ar_decode_ms"] = (time.monotonic() - t_ar0) * 1000.0
+                state.attention_mask = sampled["final_attention_mask"]
+                state.position_ids = self.model.mask_helper.compute_position_ids(state.attention_mask)
+                state.last_hidden = sampled["final_last_hidden"]
+                full_ids = torch.stack(sampled["full_ids_list"], dim=0)
+                gen_list = [full_ids[i] for i in range(full_ids.size(0))]
+            else:
+                _sync_if_cuda_available()
+                t_ar0 = time.monotonic()
+                ar_out = self.model.inference_ar(
+                    state.last_hidden,
+                    state.attention_mask,
+                    state.pixel_values,
+                    past_key_values=state.kv_cache,
+                    return_kv_cache=True,
+                    stop_token_ids=self._get_action_stop_token_ids(),
+                    max_new_tokens=self._get_action_generation_max_new_tokens(),
+                )
+                _sync_if_cuda_available()
+                timing["ar_decode_ms"] = (time.monotonic() - t_ar0) * 1000.0
+                # Sync state: in the non-BAR path, past_key_values is appended in place.
+                # attention_mask / position_ids must grow together, otherwise the final
+                # invariant assertion fails.
+                new_am = ar_out.get("attention_mask")
+                if new_am is not None:
+                    state.attention_mask = new_am
+                    state.position_ids = self.model.mask_helper.compute_position_ids(new_am)
+                state.kv_cache = ar_out.get("past_key_values", state.kv_cache)
+                state.last_hidden = ar_out.get("last_hidden", state.last_hidden)
+                gen_ids = ar_out["generated_ids"]
+                # Build full ids (input + CoT + action) so decode_ar can find "Action: "
+                prefix_parts = [state.input_ids]
+                if state.generated_ids is not None:
+                    prefix_parts.append(state.generated_ids)
+                prefix = torch.cat(prefix_parts, dim=1)
+                full_ids = torch.cat([prefix, gen_ids], dim=1)
+                gen_list = [full_ids[i] for i in range(full_ids.size(0))]
             # input_parts_meta for WBC codec semantic unpad (cross-embodiment)
             input_parts_meta_list = [
                 s.get("action", {}).get("parts_meta", None)

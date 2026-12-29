@@ -143,6 +143,7 @@ def sample_action_tokens(
     temperature: float = 1.0,
     top_k: int = 0,
     top_p: float = 1.0,
+    grammar: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Sample action tokens from a prefilled InferenceState (non-BAR AR).
 
@@ -150,6 +151,10 @@ def sample_action_tokens(
     their sampling log-probabilities. Returns action-only tokens (stop delimiter
     excluded) plus full generated IDs including the stop token for decode_ar.
     """
+    if grammar is not None:
+        return _sample_action_tokens_grammar(
+            policy, state, grammar, temperature=temperature, top_k=top_k, top_p=top_p
+        )
     model = policy.model
     ar = model.ar_helper
     if ar.block_wise_autoregressive:
@@ -275,6 +280,7 @@ def sample_action_tokens(
     return {
         "action_tokens": action_tokens.detach(),
         "action_mask": action_mask.detach(),
+        "loss_mask": action_mask.detach().clone(),
         "sampled_logp": sampled_logp.detach(),
         "gen_tokens": gen_tokens.detach(),
         "valid_steps": valid_steps.detach(),
@@ -330,8 +336,32 @@ def teacher_forced_logprobs(
     dtype = next(iter(pixel_values.values())).dtype
     hidden, _, _ = model.vlm_prefill(full_ids, full_mask, pixel_values, dtype=dtype, proprio=proprio)
     sel_hidden = hidden[:, P - 1 : P - 1 + T, :]
-    logits = model.vlm.decode(sel_hidden).float()
-    logp = F.log_softmax(logits, dim=-1).gather(-1, action_tokens.unsqueeze(-1)).squeeze(-1)
+    if grammar is None:
+        logits = model.vlm.decode(sel_hidden).float()
+        logp = F.log_softmax(logits, dim=-1).gather(-1, action_tokens.unsqueeze(-1)).squeeze(-1)
+        return logp
+    # Constrained action-space: logprobs only over the active codebook tokens at
+    # code positions; fixed marker positions have logprob 0 and are masked out by
+    # loss_mask in the GRPO loss.
+    if loss_mask is None:
+        code_pos = torch.tensor(grammar["code_positions"], dtype=torch.long, device=device)
+    else:
+        code_pos = loss_mask[0].nonzero(as_tuple=False).flatten().to(device)
+    code_ids = torch.tensor(grammar["code_ids"], dtype=torch.long, device=device)
+    target_tokens = action_tokens[:, code_pos]
+    lookup = grammar["token_to_code"].to(device)
+    target_code = lookup[target_tokens]
+    if (target_code < 0).any():
+        raise RuntimeError("action token outside grammar codebook")
+    sel_code = sel_hidden[:, code_pos, :]
+    logits_full = model.vlm.decode(sel_code).float()
+    logits_code = logits_full.index_select(-1, code_ids)
+    logp_code = F.log_softmax(logits_code, dim=-1).gather(-1, target_code.unsqueeze(-1)).squeeze(-1)
+    logp = torch.zeros((B, T), dtype=torch.float32, device=device)
+    if code_pos.numel() == T:
+        return logp_code
+    idx = code_pos.unsqueeze(0).expand(B, -1)
+    logp = logp.scatter(1, idx, logp_code)
     return logp
 
 
@@ -386,3 +416,404 @@ def decode_prompt_candidates(
         "absent_keys": absent,
         "decoded_tokens": [t.detach().cpu() for t in dt],
     }
+
+# ---------------------------------------------------------------------------
+# Constrained action-space grammar (e.g. LIBERO right_control only)
+# ---------------------------------------------------------------------------
+def build_action_grammar(
+    policy,
+    active_nn_keys: Sequence[str] = ("right_control",),
+) -> Dict[str, Any]:
+    """Build a fixed group-marker/code grammar for an embodiment's active NN parts.
+
+    G05 base pretrained AR format emits all NN groups (e.g. left_control +
+    right_control = 36 tokens for LIBERO layout), while LIBERO only uses
+    right_control (right_ee_pose).  This grammar forces the group markers and
+    restricts sampling/teacher-forced logprobs to action-codebook tokens for
+    the active keys only, halving decode length and avoiding wasted logits on
+    unused groups.  Rule-based gripper/lower-body parts are intentionally not
+    emitted (matching AR20k fine-tuned behaviour where gripper uses hold).
+    """
+    at = getattr(policy.processor, "action_tokenizer", None)
+    tok = getattr(policy.processor, "tokenizer", None)
+    if at is None:
+        raise RuntimeError("processor.action_tokenizer missing; cannot build action grammar")
+    if tok is None:
+        raise RuntimeError("processor.tokenizer missing; cannot build action grammar")
+    raw_tok = getattr(tok, "_tokenizer", tok)
+    ser = getattr(at, "serializer", None)
+    if ser is None or not hasattr(ser, "nn_key_names"):
+        raise RuntimeError("action tokenizer has no GroupedFlatSerializer; grammar unsupported")
+    nn_keys = list(ser.nn_key_names)
+    active = [k for k in active_nn_keys if k in nn_keys]
+    if not active:
+        raise ValueError(f"none of active_nn_keys={active_nn_keys} in serializer nn_keys={nn_keys}")
+    code_len = int(getattr(ser, "code_len", 0) or 0)
+    if code_len <= 0:
+        raise ValueError(f"invalid serializer code_len={code_len}")
+    num_residuals = int(getattr(at, "config", {}).get("num_residuals", 0) or 0) if isinstance(getattr(at, "config", None), dict) else 0
+    if num_residuals <= 0:
+        num_residuals = int(getattr(ser, "num_residuals", 2))
+    max_residuals = int(getattr(ser, "max_residuals", num_residuals))
+    # codebook token ids
+    codebook_size = int(getattr(at, "_codebook_size", 4096))
+    code_ids = []
+    for i in range(codebook_size):
+        tid = raw_tok.token_to_id(f"<action{i:04d}>")
+        if tid is None:
+            raise RuntimeError(f"tokenizer missing action code token <action{i:04d}>")
+        code_ids.append(int(tid))
+    # marker token ids + slot layout (level-major, same as GroupedFlatSerializer)
+    slots = []
+    marker_ids = []
+    for level in range(num_residuals):
+        for key in active:
+            mstr = f"<{key}_{level}>" if max_residuals > 1 else f"<{key}>"
+            mid = raw_tok.token_to_id(mstr)
+            if mid is None:
+                raise RuntimeError(f"tokenizer missing group marker {mstr}")
+            slots.append(("marker", int(mid)))
+            marker_ids.append(int(mid))
+            for _ in range(code_len):
+                slots.append(("code", None))
+    # token id -> codebook index lookup (used for teacher-forced targets)
+    max_tid = max(code_ids) + 1
+    token_to_code = torch.full((max_tid,), -1, dtype=torch.long)
+    token_to_code[torch.tensor(code_ids, dtype=torch.long)] = torch.arange(codebook_size, dtype=torch.long)
+    # delimiter token '|' (id may vary by tokenizer config)
+    stop_ids = [int(x) for x in policy._get_action_stop_token_ids()]
+    stop_id = int(stop_ids[-1] if stop_ids else 0)
+    try:
+        ids_bar = tok.encode("|", add_special_tokens=False)
+        if ids_bar:
+            stop_id = int(ids_bar[-1])
+    except Exception:
+        pass
+    return {
+        "slots": slots,
+        "marker_ids": marker_ids,
+        "marker_positions": [i for i, (k, _) in enumerate(slots) if k == "marker"],
+        "code_positions": [i for i, (k, _) in enumerate(slots) if k == "code"],
+        "code_ids": code_ids,
+        "codebook_size": codebook_size,
+        "code_len": code_len,
+        "num_residuals": num_residuals,
+        "active_nn_keys": active,
+        "stop_token_id": stop_id,
+        "token_to_code": token_to_code,
+    }
+
+
+@torch.no_grad()
+def _sample_action_tokens_grammar(
+    policy,
+    state,
+    grammar: Dict[str, Any],
+    *,
+    temperature: float = 1.0,
+    top_k: int = 0,
+    top_p: float = 1.0,
+) -> Dict[str, Any]:
+    """Constrained AR decode over fixed marker/code slots (no early stop needed)."""
+    model = policy.model
+    ar = model.ar_helper
+    if ar.block_wise_autoregressive:
+        raise NotImplementedError("grammar sampler supports non-BAR AR only")
+    state.check_invariants(where="grpo grammar sample entry")
+    first_image = next(iter(state.pixel_values.values()))
+    dtype, device = first_image.dtype, first_image.device
+    bsz = state.last_hidden.size(0)
+    slots = grammar["slots"]
+    T = len(slots)
+    code_ids = torch.tensor(grammar["code_ids"], dtype=torch.long, device=device)
+    kv = state.kv_cache
+    kv_len = kv_cache_seq_len(kv)
+    attention_mask = state.attention_mask.clone()
+    cur_hidden = state.last_hidden
+    was_training = policy.training
+    policy.eval()
+    tokens_list, logps_list, loss_mask_list = [], [], []
+    try:
+        with autocast_bf16():
+            for si, (kind, marker_id) in enumerate(slots):
+                if kind == "marker":
+                    next_token = torch.full((bsz,), int(marker_id), dtype=torch.long, device=device)
+                    logp = torch.zeros((bsz,), dtype=torch.float32, device=device)
+                    is_loss = False
+                else:
+                    hidden_3d = cur_hidden.unsqueeze(1) if cur_hidden.dim() == 2 else cur_hidden[:, -1:, :]
+                    logits_full = model.vlm.decode(hidden_3d)[:, -1, :].float()
+                    logits_code = logits_full[:, code_ids]
+                    idx, logp = sample_logits(logits_code, temperature, top_k, top_p)
+                    next_token = code_ids[idx]
+                    is_loss = True
+                tokens_list.append(next_token.detach())
+                logps_list.append(logp.detach())
+                loss_mask_list.append(is_loss)
+                if si == T - 1:
+                    break
+                # Forward current token through VLM KV cache to get next-token hidden.
+                tok_idx = ar._assign_token_index(next_token).unsqueeze(1)
+                attention_mask = torch.cat(
+                    [attention_mask, tok_idx.to(dtype=attention_mask.dtype)], dim=1
+                )
+                token_embeds = model.vlm.embed(next_token.unsqueeze(1))
+                step_mask, step_pos = model.build_causal_mask_and_position_ids(
+                    next_token.unsqueeze(1), attention_mask, kv_len=kv_len, dtype=dtype
+                )
+                _cache_kwargs = (
+                    {"kv_cache": kv}
+                    if kv.__class__.__name__ == "SparseKVCache"
+                    else {"past_key_values": kv}
+                )
+                new_hidden, kv = model.vlm(
+                    inputs_embeds=token_embeds,
+                    attention_mask=step_mask,
+                    position_ids=step_pos,
+                    return_kv_cache=True,
+                    attn_implementation=model.attn_implementation,
+                    mixture_name="vlm",
+                    **_cache_kwargs,
+                )
+                kv_len += 1
+                cur_hidden = new_hidden[:, -1, :]
+    finally:
+        policy.train(was_training)
+
+    action_tokens = torch.stack(tokens_list, dim=1)            # [B, T]
+    sampled_logp = torch.stack(logps_list, dim=1)              # [B, T]
+    action_mask = torch.ones((bsz, T), dtype=torch.bool, device=device)
+    loss_mask = torch.tensor(loss_mask_list, dtype=torch.bool, device=device).unsqueeze(0).repeat(bsz, 1)
+    stop_id = int(grammar["stop_token_id"])
+    full_ids_list = []
+    prompt_ids = state.input_ids.detach()
+    for i in range(bsz):
+        stop_t = torch.tensor([stop_id], dtype=torch.long, device=device)
+        full_ids_list.append(torch.cat([prompt_ids[i], action_tokens[i].detach(), stop_t], dim=0))
+    return {
+        "action_tokens": action_tokens.detach(),
+        "action_mask": action_mask.detach(),
+        "loss_mask": loss_mask.detach(),
+        "sampled_logp": sampled_logp.detach(),
+        "gen_tokens": action_tokens.detach(),
+        "valid_steps": action_mask.detach(),
+        "stop_positions": [T] * bsz,
+        "action_lengths": [T] * bsz,
+        "full_ids_list": full_ids_list,
+        "prompt_input_ids": state.input_ids.detach(),
+        "prompt_attention_mask": state.attention_mask.detach(),
+        "prompt_pixel_values": state.pixel_values,
+        "final_attention_mask": attention_mask.detach(),
+        "final_last_hidden": cur_hidden.detach(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Cached-prompt fast path (frozen vision/text/proprio embeddings + KV reuse)
+# ---------------------------------------------------------------------------
+def build_prompt_cache(policy, batch_cpu: Dict[str, Any], device: str = "cuda") -> Dict[str, Any]:
+    """Precompute frozen prompt token embeddings once for a single prompt.
+
+    Only VLM layers contain trainable LoRA adapters; vision tower, token embed,
+    proprio embedder and input scatter are frozen.  Caching their output avoids
+    re-encoding the two camera images for every candidate and every forward pass.
+    The cache is valid for the entire RL run, including after LoRA updates.
+    """
+    from g05.models.g05.helpers.proprio_helper import build_proprio_batch
+
+    was_training = policy.training
+    policy.eval()
+    try:
+        with torch.no_grad(), autocast_bf16():
+            samples = list(batch_cpu["samples"])[:1]
+            pixel_values = {
+                k: (v.to(device) if isinstance(v, torch.Tensor) else v)
+                for k, v in batch_cpu["pixel_values"].items()
+            }
+            first = next(iter(pixel_values.values()))
+            device_obj = first.device
+            input_ids, attention_mask = policy.processor.encode_inference(
+                samples,
+                device=device_obj,
+                mode="ar",
+                training=False,
+            )
+            proprio = (
+                build_proprio_batch(
+                    samples,
+                    device=device_obj,
+                    dtype=torch.float32,
+                    zero_values=(policy.model.proprio_encoder == "zeros"),
+                )
+                if policy.model.proprio_embedder is not None
+                else None
+            )
+            embeds = policy.model._forward_embed(
+                input_ids, attention_mask, pixel_values, proprio=proprio
+            )
+            grid = getattr(policy.model, "_cached_image_grid_thw", None)
+            return {
+                "input_ids": input_ids.detach(),
+                "attention_mask": attention_mask.detach(),
+                "embeds": embeds.detach(),
+                "image_grid_thw": grid.detach().clone() if grid is not None else None,
+                "pixel_values": pixel_values,
+                "dtype": embeds.dtype,
+                "seq_len": int(input_ids.shape[1]),
+            }
+    finally:
+        policy.train(was_training)
+
+
+def _vlm_prefill_from_embeds(
+    model,
+    embeds: torch.Tensor,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    image_grid_thw: Optional[torch.Tensor],
+    dtype: torch.dtype,
+):
+    old_grid = getattr(model, "_cached_image_grid_thw", None)
+    old_drop = getattr(model, "_mem_drop_history", False)
+    try:
+        model._cached_image_grid_thw = image_grid_thw
+        model._mem_drop_history = False
+        causal_mask, position_ids = model.build_causal_mask_and_position_ids(
+            input_ids, attention_mask, dtype=dtype
+        )
+        vlm_cache = model._build_vlm_sparse_cache()
+        padding_mask = (attention_mask != 0).to(embeds.dtype)
+        hidden, new_cache = model.vlm(
+            inputs_embeds=embeds,
+            attention_mask=causal_mask,
+            position_ids=position_ids,
+            kv_cache=vlm_cache,
+            return_kv_cache=True,
+            attn_implementation=model.attn_implementation,
+            mixture_name="vlm",
+            padding_mask=padding_mask,
+        )
+        return hidden, new_cache, position_ids
+    finally:
+        model._cached_image_grid_thw = old_grid
+        model._mem_drop_history = old_drop
+
+
+def prefill_group_cached(policy, prompt_cache: Dict[str, Any], group_size: int, device: str = "cuda"):
+    """Prefill G identical prompts using cached frozen embeddings (no vision re-encode).
+
+    All G rows use the same correct prompt embeddings.  Running the VLM prompt
+    pass at batch G is cheap (~tens of ms) and matches the batched sampling path
+    exactly; unlike re-running vision on a replicated batch it never triggers the
+    vision camera-order issue for batch>1.
+    """
+    from g05.models.g05.g05_policy import InferenceState
+
+    G = int(group_size)
+    was_training = policy.training
+    policy.eval()
+    try:
+        with torch.no_grad(), autocast_bf16():
+            model = policy.model
+            embeds = prompt_cache["embeds"].repeat(G, 1, 1) if G > 1 else prompt_cache["embeds"]
+            ids = prompt_cache["input_ids"].repeat(G, 1) if G > 1 else prompt_cache["input_ids"]
+            mask = prompt_cache["attention_mask"].repeat(G, 1) if G > 1 else prompt_cache["attention_mask"]
+            hidden, kv, position_ids = _vlm_prefill_from_embeds(
+                model,
+                embeds,
+                ids,
+                mask,
+                prompt_cache["image_grid_thw"],
+                prompt_cache["dtype"],
+            )
+            pv = replicate_pixel_values(prompt_cache["pixel_values"], G, device) if G > 1 else prompt_cache["pixel_values"]
+            state = InferenceState(
+                kv_cache=kv,
+                attention_mask=mask,
+                position_ids=position_ids,
+                last_hidden=hidden[:, -1, :],
+                pixel_values=pv,
+                input_ids=ids,
+                device=torch.device(device) if isinstance(device, str) else device,
+            )
+            state.check_invariants(where="prefill_group_cached")
+            return state
+    finally:
+        policy.train(was_training)
+
+
+def teacher_forced_logprobs_cached(
+    policy,
+    *,
+    prompt_cache: Dict[str, Any],
+    action_tokens: torch.Tensor,
+    action_mask: torch.Tensor,
+    grammar: Optional[Dict[str, Any]] = None,
+    loss_mask: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Teacher-forced action-token logprobs using cached frozen prompt embeddings.
+
+    Only the action-token embeddings are concatenated to the cached prompt
+    embeddings; gradients still flow through all VLM LoRA layers (prompt and
+    action positions), matching the original teacher-forced path.
+    """
+    B, T = action_tokens.shape
+    if T == 0:
+        return torch.zeros((B, 0), dtype=torch.float32, device=action_tokens.device)
+    prompt_ids = prompt_cache["input_ids"]
+    prompt_mask = prompt_cache["attention_mask"]
+    P = int(prompt_ids.shape[1])
+    model = policy.model
+    ar = model.ar_helper
+    device = action_tokens.device
+    prev_tokens = action_tokens[:, :-1]
+    prev_mask = action_mask[:, :-1]
+    ids_g = prompt_ids.repeat_interleave(B, dim=0) if B > 1 else prompt_ids
+    mask_g = prompt_mask.repeat_interleave(B, dim=0) if B > 1 else prompt_mask
+    full_ids = torch.cat([ids_g, prev_tokens], dim=1)
+    tok_idx = ar._assign_token_index(prev_tokens)
+    tok_idx = torch.where(prev_mask, tok_idx, torch.zeros_like(tok_idx))
+    full_mask = torch.cat(
+        [mask_g, tok_idx.to(dtype=mask_g.dtype)], dim=1
+    )
+    prompt_embeds = prompt_cache["embeds"]
+    if B > 1:
+        prompt_embeds = prompt_embeds.expand(B, -1, -1)
+    action_embeds = model.vlm.embed(prev_tokens).to(dtype=prompt_embeds.dtype)
+    embeds = torch.cat([prompt_embeds, action_embeds], dim=1)
+    hidden, _, _ = _vlm_prefill_from_embeds(
+        model,
+        embeds,
+        full_ids,
+        full_mask,
+        prompt_cache["image_grid_thw"],
+        prompt_cache["dtype"],
+    )
+    sel_hidden = hidden[:, P - 1 : P - 1 + T, :]
+    if grammar is None:
+        logits = model.vlm.decode(sel_hidden).float()
+        logp = F.log_softmax(logits, dim=-1).gather(-1, action_tokens.unsqueeze(-1)).squeeze(-1)
+        return logp
+    # Constrained action-space: logprobs only over the active codebook tokens at
+    # code positions; fixed marker positions have logprob 0 and are masked out by
+    # loss_mask in the GRPO loss.
+    if loss_mask is None:
+        code_pos = torch.tensor(grammar["code_positions"], dtype=torch.long, device=device)
+    else:
+        code_pos = loss_mask[0].nonzero(as_tuple=False).flatten().to(device)
+    code_ids = torch.tensor(grammar["code_ids"], dtype=torch.long, device=device)
+    target_tokens = action_tokens[:, code_pos]
+    lookup = grammar["token_to_code"].to(device)
+    target_code = lookup[target_tokens]
+    if (target_code < 0).any():
+        raise RuntimeError("action token outside grammar codebook")
+    sel_code = sel_hidden[:, code_pos, :]
+    logits_full = model.vlm.decode(sel_code).float()
+    logits_code = logits_full.index_select(-1, code_ids)
+    logp_code = F.log_softmax(logits_code, dim=-1).gather(-1, target_code.unsqueeze(-1)).squeeze(-1)
+    logp = torch.zeros((B, T), dtype=torch.float32, device=device)
+    if code_pos.numel() == T:
+        return logp_code
+    idx = code_pos.unsqueeze(0).expand(B, -1)
+    logp = logp.scatter(1, idx, logp_code)
+    return logp
