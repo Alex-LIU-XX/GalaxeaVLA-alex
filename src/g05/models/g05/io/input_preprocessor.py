@@ -177,13 +177,14 @@ class InputPreprocessor:
         proprio_encoder: str = "bin",
         model_type: str = "paligemma",
         add_loc_tokens: bool = False,
+        future_config=None,
     ):
         """
         Initialize the input preprocessor.
 
         Centralized token registration: creates the HF processor + action_tokenizer,
-        registers all tokens (action/BAR/EOV/<state>), and triggers model embedding
-        resizing.
+        registers all tokens (action/BAR/EOV/<state>/optional <future_i>), and
+        triggers model embedding resizing.
 
         Args:
             hf_processor_path: pretrained path for the HF processor
@@ -201,6 +202,8 @@ class InputPreprocessor:
             proprio_encoder: "bin" | "mlp" | "mlp_dropout" | "zeros" | "null";
                 mlp_dropout also supports {"mode": "mlp_dropout", "dropout_p": 0.2}
             model_type: "paligemma" | "qwen35", used by SpecialTokenManager
+            future_config: optional LFT future-token config; when enabled, registers
+                `<future_0>...<future_{C-1}>` and the `future` modality processor.
         """
         self.registry = TokenRegistry(
             hf_processor_path, hf_processor_class, add_loc_tokens=add_loc_tokens
@@ -246,11 +249,55 @@ class InputPreprocessor:
             self.registry.register([state_tok])
             self.state_token_id = self.registry.get_id(state_tok)
 
-        need_resize = self.action_tokenizer.use_extra_tokens or self.proprio_encoder_mode in {
-            "mlp",
-            "mlp_dropout",
-            "zeros",
-        }
+        # --- Optional LFT future-token vocabulary -------------------------
+        # Code indices are stored in the offline cache; the model side maps
+        # them to contiguous `<future_i>` vocabulary IDs. Default: disabled,
+        # so the old AR vocab/template contract is untouched.
+        self.future_config = future_config
+        self.future_token_begin_idx: Optional[int] = None
+        self.future_token_end_idx: Optional[int] = None
+        self.future_codebook_size: Optional[int] = None
+        self.future_num_tokens: Optional[int] = None
+        future_enabled = (
+            bool(future_config.get("enabled", False))
+            if _is_mapping_like(future_config)
+            else False
+        )
+        if future_enabled:
+            self.future_codebook_size = int(future_config.get("codebook_size", 1024))
+            self.future_num_tokens = int(future_config.get("num_tokens", 0)) or None
+            token_prefix = str(future_config.get("token_prefix", "<future_"))
+            if not token_prefix.startswith("<") or not token_prefix.endswith("_"):
+                raise ValueError(
+                    "future.token_prefix must look like '<future_'; "
+                    f"got {token_prefix!r}"
+                )
+            future_tokens = [
+                f"{token_prefix}{i}>" for i in range(self.future_codebook_size)
+            ]
+            self.registry.register(future_tokens)
+            future_ids = [self.registry.get_id(tok) for tok in future_tokens]
+            if any(tid is None for tid in future_ids):
+                raise ValueError("failed to register some future tokens")
+            self.future_token_begin_idx = int(min(future_ids))
+            self.future_token_end_idx = int(max(future_ids)) + 1
+            if self.future_token_end_idx - self.future_token_begin_idx != self.future_codebook_size:
+                raise ValueError(
+                    "future tokens must occupy a contiguous vocabulary range; "
+                    f"got begin={self.future_token_begin_idx}, end={self.future_token_end_idx}, "
+                    f"codebook_size={self.future_codebook_size}"
+                )
+            logger.info(
+                f"[InputPreprocessor] Registered {self.future_codebook_size} future tokens: "
+                f"[{self.future_token_begin_idx}, {self.future_token_end_idx})"
+            )
+
+
+        need_resize = (
+            self.action_tokenizer.use_extra_tokens
+            or self.proprio_encoder_mode in {"mlp", "mlp_dropout", "zeros"}
+            or self.future_token_begin_idx is not None
+        )
         if need_resize:
             self.registry.resize_model(
                 model,
@@ -297,6 +344,13 @@ class InputPreprocessor:
         )
 
         self.pi05_ft_mode = pi05_ft_mode
+
+    @property
+    def future_token_range(self) -> Optional[tuple[int, int]]:
+        """Return `(begin, end)` of the future-token vocabulary range, or None."""
+        if self.future_token_begin_idx is None or self.future_token_end_idx is None:
+            return None
+        return (self.future_token_begin_idx, self.future_token_end_idx)
 
     def get_added_token_id_map(self) -> Dict[str, int]:
         """Return token string -> current HF token id for tokens registered by this processor."""
@@ -692,6 +746,12 @@ class InputPreprocessor:
                 "affordance": BuiltinAffordanceProcessor(),
             }
         )
+        if self.future_token_begin_idx is not None:
+            processors["future"] = BuiltinFutureProcessor(
+                token_begin_idx=self.future_token_begin_idx,
+                codebook_size=int(self.future_codebook_size),
+                num_tokens=self.future_num_tokens,
+            )
         self.modality_processors.update(processors)
         logger.info(
             f"[InputPreprocessor] Built-in modality processors registered: {list(self.modality_processors.keys())}"
@@ -1051,6 +1111,14 @@ class InputPreprocessor:
             outputs.append(tokenizer.decode(ids) if ids.numel() > 0 else "")
         return outputs
 
+    def _strip_future_token_ids(self, ids: torch.Tensor) -> torch.Tensor:
+        """Remove LFT future-token ids before action-string decoding."""
+        future_range = getattr(self, "future_token_range", None)
+        if future_range is None:
+            return ids
+        lo, hi = future_range
+        return ids[~((ids >= lo) & (ids < hi))]
+
     def decode_ar(
         self,
         generated_ids: List[Optional[torch.Tensor]],
@@ -1097,7 +1165,7 @@ class InputPreprocessor:
                 action_strs.append(None)
                 continue
             t0 = time.monotonic()
-            decoded_str = tokenizer.decode(ids)
+            decoded_str = tokenizer.decode(self._strip_future_token_ids(ids))
             timing["decode_ar_string_decode_ms"] += (time.monotonic() - t0) * 1000.0
             parts = decoded_str.split("Action: ", 1)
             if len(parts) < 2:
@@ -1593,6 +1661,54 @@ class BuiltinActionProcessor(BaseModalityProcessor):
             )
 
         return action_tokens, labels, attn
+
+
+class BuiltinFutureProcessor(BaseModalityProcessor):
+    """Map LFT future code indices to vocabulary IDs.
+
+    The offline cache stores code indices 0..C-1. The model-side vocabulary
+    owns the contiguous `<future_i>` range; this processor performs the final
+    mapping and marks the tokens as CoT-type causal tokens.
+    """
+
+    def __init__(self, token_begin_idx: int, codebook_size: int, num_tokens=None):
+        if codebook_size <= 0:
+            raise ValueError(f"codebook_size must be positive, got {codebook_size}")
+        self.token_begin_idx = int(token_begin_idx)
+        self.codebook_size = int(codebook_size)
+        self.num_tokens = None if num_tokens is None else int(num_tokens)
+
+    def process(
+        self,
+        data,
+        is_masked: bool,
+        training: bool,
+        tokenizer,
+        sample_dict: Dict[str, Any],
+    ):
+        if isinstance(data, torch.Tensor):
+            codes = data.detach().cpu().reshape(-1).tolist()
+        elif isinstance(data, (list, tuple)):
+            codes = [int(x) for x in data]
+        else:
+            raise TypeError(
+                "future tokens must be a 1D tensor/list of code indices, "
+                f"got {type(data).__name__}"
+            )
+        if self.num_tokens is not None and len(codes) != self.num_tokens:
+            raise ValueError(
+                f"expected {self.num_tokens} future tokens, got {len(codes)}"
+            )
+        invalid = [int(c) for c in codes if int(c) < 0 or int(c) >= self.codebook_size]
+        if invalid:
+            raise ValueError(
+                "future code index out of range: "
+                f"got {invalid[:8]} with codebook_size={self.codebook_size}"
+            )
+        ids = [self.token_begin_idx + int(c) for c in codes]
+        attn = [TOKEN_INDEX.COT_TOKEN_INDEX] * len(ids)
+        labels = [IGNORE_INDEX] * len(ids) if is_masked else list(ids)
+        return ids, labels, attn
 
 
 class BuiltinAffordanceProcessor(BaseModalityProcessor):

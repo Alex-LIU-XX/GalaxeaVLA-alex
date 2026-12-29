@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "reviewed_at": "2026-12-21T07:37:48Z",
+  "reviewed_by": "agent",
+  "repo": {
+    "commit": "1b80d5322c5bdbfafc3bb8253d587551916fc8f7",
+    "dirty": false
+  },
+  "training": {
+    "config": "configs/task/libero_g05_ar_20k_dlc_8xh200_bs32.yaml",
+    "config_sha256": "6b57717434562f08d942f1fa62322ca66e77cd8837e80ed6425ef6bce81c9cbc",
+    "launcher": "scripts/run/finetune.sh",
+    "launcher_sha256": "bf96ea1fd5cdf6c7d60c45d968123fca67d9e5c660943df91a34e6a932e9401d",
+    "effective_config": "docs/dlc/effective_configs/libero_g05_ar_20k_dlc_8xh200_bs32.yaml",
+    "effective_config_sha256": "6387d8b60154d0d4c14d6788c5a66592b65795d65a1ea17464e4cffed4959d58"
+  },
+  "container_paths": {
+    "model_weights": "/mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt",
+    "dataset": "/mnt/shared/datasets/G05-LIBERO-Dataset",
+    "run_root": "/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200"
+  },
+  "storage": {
+    "doc": "docs/storage.md",
+    "doc_sha256": "84112d1a57f5e408c18776f6833af29cc46cf854677ea2673f822ec1dcf13fd8",
+    "check": "passed",
+    "warn_count": 0
+  },
+  "checks": {
+    "yaml_is_source_of_truth": true,
+    "effective_config_matches": true,
+    "model_weights_load_verified": true,
+    "launcher_shell_syntax_ok": true,
+    "launcher_dry_run_ok": true,
+    "storage_compliant": true,
+    "final_report_hook_present": true,
+    "open_loop_ready": true
+  },
+  "artifacts": {
+    "final_report_hook": "scripts/utils/final_report.py (invoked by scripts/run/finetune.sh trap on exit)",
+    "open_loop_command": "scripts/utils/final_report.py auto-runs scripts/eval_open_loop.py on final checkpoint",
+    "dry_run_log": "docs/dlc/logs/dry-run-libero_g05_ar_20k_dlc_8xh200_bs32.log"
+  },
+  "notes": "G0.5 2B AR-only, 8xH200 BS32, 20k steps, checkpoint every 10k; 2-step local smoke passed with native SwanLab logger and final report/open-loop."
+}

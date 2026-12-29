@@ -1,0 +1,193 @@
+_target_: g05.data.mixture_lerobot_dataset.MixtureLerobotDataset
+use_weight_normalization: true
+use_weight_for_sampling: false
+action_size: 32
+past_action_size: 0
+obs_size: 1
+val_set_proportion: 0.0001
+is_training_set: true
+embodiment_datasets:
+  libero:
+    type: g05.data.base_lerobot_datasetV3.BaseLerobotDatasetV3
+    embodiment_type: libero
+    lerobot_ds_version: '3.0'
+    shape_meta:
+      action:
+      - key: right_ee_pose
+        lerobot_key: action
+        start_index: 0
+        raw_shape: 6
+        shape: 6
+        time_offset: 0
+      - key: right_gripper
+        lerobot_key: action
+        start_index: 6
+        raw_shape: 1
+        shape: 1
+        time_offset: 0
+      state:
+      - key: right_ee_pose
+        lerobot_key: observation.state
+        start_index: 0
+        raw_shape: 6
+        shape: 6
+        time_offset: 0
+      - key: right_gripper
+        lerobot_key: observation.state
+        start_index: 6
+        raw_shape: 1
+        shape: 1
+        time_offset: 0
+      images:
+      - key: image
+        camera_type: exterior
+        lerobot_key: observation.images.image
+        start_index: 0
+        raw_shape:
+        - 3
+        - 512
+        - 512
+        shape:
+        - 3
+        - 224
+        - 224
+        time_offset: 0
+      - key: wrist_image
+        camera_type: wrist_right
+        lerobot_key: observation.images.wrist_image
+        start_index: 0
+        raw_shape:
+        - 3
+        - 512
+        - 512
+        shape:
+        - 3
+        - 224
+        - 224
+        time_offset: 0
+    dataset_groups:
+    - weight: 1.0
+      dataset_dirs:
+      - /root/workspace/wm_robust_vla/data/one_demo_stove
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_003
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_004
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_005
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_006
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_007
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_008
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_009
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_010
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_011
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_013
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_014
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_015
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_016
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_017
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_018
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_020
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_021
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_023
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_024
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_027
+      - /root/workspace/wm_robust_vla/data/random_rots/ep_rand_029
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_579_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_582_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_585_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_587_2
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_588_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_590_2
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_592_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_593_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_594_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_597_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_599_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_602_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_605_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_607_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_608_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_609_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_610_0
+      - /root/workspace/wm_robust_vla/data/coverage_rots/ep_cov_613_0
+processors:
+  libero:
+    shape_meta:
+      action:
+      - key: right_ee_pose
+        lerobot_key: action
+        start_index: 0
+        raw_shape: 6
+        shape: 6
+        time_offset: 0
+      - key: right_gripper
+        lerobot_key: action
+        start_index: 6
+        raw_shape: 1
+        shape: 1
+        time_offset: 0
+      state:
+      - key: right_ee_pose
+        lerobot_key: observation.state
+        start_index: 0
+        raw_shape: 6
+        shape: 6
+        time_offset: 0
+      - key: right_gripper
+        lerobot_key: observation.state
+        start_index: 6
+        raw_shape: 1
+        shape: 1
+        time_offset: 0
+      images:
+      - key: image
+        camera_type: exterior
+        lerobot_key: observation.images.image
+        start_index: 0
+        raw_shape:
+        - 3
+        - 512
+        - 512
+        shape:
+        - 3
+        - 224
+        - 224
+        time_offset: 0
+      - key: wrist_image
+        camera_type: wrist_right
+        lerobot_key: observation.images.wrist_image
+        start_index: 0
+        raw_shape:
+        - 3
+        - 512
+        - 512
+        shape:
+        - 3
+        - 224
+        - 224
+        time_offset: 0
+    action_state_transforms: []
+    train_transforms:
+      image: ${oc.load:configs/data/_transforms.yaml,train_head}
+      wrist_image: ${oc.load:configs/data/_transforms.yaml,train_wrist}
+    val_transforms:
+      image: ${oc.load:configs/data/_transforms.yaml,val_exterior}
+      wrist_image: ${oc.load:configs/data/_transforms.yaml,val_wrist}
+    norm_default_mode: z-score
+    norm_exception_mode:
+      action:
+        right_gripper: q01/q99
+      state:
+        right_gripper: q01/q99
+    action_state_merger:
+      _target_: g05.data_processor.transforms.action_state_merger.PaddingActionMerger
+      merge: true
+      max_action_shape_meta: ${oc.load:configs/data/parts_meta/gripper_wbc.yaml,parts_meta}
+      max_state_shape_meta: ${oc.load:configs/data/parts_meta/gripper_wbc.yaml,parts_meta}
+    action_filter:
+      _target_: g05.data_processor.processor.galaxea_action_processor.R1LiteJointActionFilter
+      joint_threshold: 0.0
+      gripper_threshold: 0
+      eef_threshold: 0.0
+    num_obs_steps: 1
+    use_stepwise_action_norm: true
+    drop_high_level_prob: 1.0
+    use_zh_instruction: false

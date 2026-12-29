@@ -553,8 +553,15 @@ class G05Model(nn.Module):
             cache = self.ar_helper._last_ce_cache
             action_accuracy = cache["action_accuracy"] if cache else 0.0
             cot_accuracy = cache["cot_accuracy"] if cache else 0.0
+            future_accuracy = cache.get("future_accuracy", 0.0) if cache else 0.0
         else:
-            ce_loss, overall_accuracy, action_accuracy, cot_accuracy = None, 0.0, 0.0, 0.0
+            ce_loss, overall_accuracy, action_accuracy, cot_accuracy, future_accuracy = (
+                None,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )
         # 5. FM loss delegated to fm_helper; time sampling happens inside the helper.
         # AR-only configs have no FM objective, so avoid the whole action-expert
         # forward/backward instead of computing it and multiplying by zero.
@@ -582,6 +589,7 @@ class G05Model(nn.Module):
             "overall_accuracy": overall_accuracy,
             "action_accuracy": action_accuracy,
             "cot_accuracy": cot_accuracy,
+            "future_accuracy": future_accuracy,
         }
 
     # ------------------------------------------------------------------

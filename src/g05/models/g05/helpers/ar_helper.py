@@ -91,6 +91,11 @@ class ARHelper:
         # Used by forward_inference to detect EOV for FM trigger.
         self.eov_token_id: Optional[int] = None
 
+        # LFT future-token range / CE weight. Both are optional and default to
+        # None / 1.0 so the legacy AR contract is unchanged when LFT is off.
+        self.future_token_range: Optional[tuple] = None
+        self.future_ce_weight: float = 1.0
+
     # ------------------------------------------------------------------
     # Token Index assignment (aligned with the legacy assign_position_ids_by_ranges)
     # ------------------------------------------------------------------
@@ -132,6 +137,13 @@ class ARHelper:
             f"[ARHelper] token_index_ranges configured: "
             f"action=[{action_token_begin_idx}, {action_token_end_idx}]"
         )
+
+    def set_future_token_range(self, begin: int, end: int) -> None:
+        """Configure the contiguous future-token range [begin, end)."""
+        if begin < 0 or end <= begin:
+            raise ValueError(f"invalid future token range: [{begin}, {end})")
+        self.future_token_range = (int(begin), int(end))
+        logger.info(f"[ARHelper] future token range configured: [{begin}, {end})")
 
     @property
     def action_token_range(self) -> Optional[tuple]:
@@ -178,6 +190,14 @@ class ARHelper:
         for cfg in self._token_index_ranges:
             mask = (token_ids >= cfg["lower"]) & (token_ids <= cfg["upper"])
             result[mask] = cfg["pos_id"]
+
+        # Future tokens are latent-CoT tokens: map them to COT_TOKEN_INDEX so
+        # training and inference use the same causal/text-like position segment.
+        if self.future_token_range is not None:
+            lo, hi = self.future_token_range
+            result[(token_ids >= lo) & (token_ids < hi)] = int(
+                TOKEN_INDEX.COT_TOKEN_INDEX
+            )
 
         # If all tokens fall outside configured ranges (e.g. token id > 261276), keep
         # using the fallback. This should not happen.
@@ -259,23 +279,50 @@ class ARHelper:
             per_token_correct = (pred == shift_labels_masked).float()
             shift_logits_for_cache = shift_logits.detach()
 
-        ce_loss = token_loss.mean() * self.ce_weight
+        future_mask = None
+        if self.future_token_range is not None:
+            lo, hi = self.future_token_range
+            future_mask = (shift_labels_masked >= lo) & (shift_labels_masked < hi)
+
+        if future_mask is not None and bool(future_mask.any()):
+            non_future_mask = ~future_mask
+            if bool(non_future_mask.any()):
+                ce_loss = (
+                    token_loss[non_future_mask].mean()
+                    + self.future_ce_weight * token_loss[future_mask].mean()
+                ) * self.ce_weight
+            else:
+                ce_loss = (
+                    self.future_ce_weight * token_loss[future_mask].mean()
+                ) * self.ce_weight
+        else:
+            # Exact legacy path when no future token is present in this batch.
+            ce_loss = token_loss.mean() * self.ce_weight
         accuracy = per_token_correct.sum() / num_valid
 
-        # Split accuracy into action vs cot (text) using token ID ranges
-        # Both paths share per_token_correct; pred is not needed for this metric.
+        # Split accuracy into action vs cot (text) using token ID ranges.
+        # Future tokens are a separate bucket and must not leak into cot_accuracy.
         action_accuracy_val = 0.0
         cot_accuracy_val = 0.0
+        future_accuracy_val = 0.0
         arange = self.action_token_range
         if arange is not None:
             action_mask = (shift_labels_masked >= arange[0]) & (shift_labels_masked <= arange[1])
             cot_mask = ~action_mask
+            if future_mask is not None:
+                cot_mask = cot_mask & ~future_mask
             n_action = int(action_mask.sum().item())
             n_cot = int(cot_mask.sum().item())
             if n_action > 0:
                 action_accuracy_val = float(per_token_correct[action_mask].sum()) / n_action
             if n_cot > 0:
                 cot_accuracy_val = float(per_token_correct[cot_mask].sum()) / n_cot
+        if future_mask is not None:
+            n_future = int(future_mask.sum().item())
+            if n_future > 0:
+                future_accuracy_val = (
+                    float(per_token_correct[future_mask].sum()) / n_future
+                )
 
         # Cache per-token intermediates for external metric patches to reuse without
         # repeated decode. In the fast path shift_logits=None; patches._consume_ce_cache_expensive
@@ -294,6 +341,7 @@ class ARHelper:
             "ce_weight": self.ce_weight,
             "action_accuracy": action_accuracy_val,
             "cot_accuracy": cot_accuracy_val,
+            "future_accuracy": future_accuracy_val,
         }
 
         return ce_loss, accuracy.detach()
@@ -340,6 +388,7 @@ class ARHelper:
         frequency_penalty: Optional[float] = None,
         repetition_window: Optional[int] = None,
         ignore_token_ids: Optional[List[int]] = None,
+        allowed_token_ids: Optional[List[int]] = None,
         return_kv_cache: bool = False,
         past_key_values: Optional[List] = None,
         stop_token_ids: Optional[List[int]] = None,
@@ -408,6 +457,7 @@ class ARHelper:
             frequency_penalty=frequency_penalty,
             repetition_window=repetition_window,
             ignore_token_ids=ignore_token_ids,
+            allowed_token_ids=allowed_token_ids,
         )
 
         # Caller must provide past_key_values; prefill is completed by the caller.
@@ -973,6 +1023,7 @@ class ARHelper:
         frequency_penalty: Optional[float] = None,
         repetition_window: Optional[int] = None,
         ignore_token_ids: Optional[List[int]] = None,
+        allowed_token_ids: Optional[List[int]] = None,
     ) -> torch.Tensor:
         """Sample with top-k/top-p + repetition penalty, matching ar_sampling.py args.
 
@@ -982,6 +1033,26 @@ class ARHelper:
         Returns:
             next_token: [B]
         """
+        if allowed_token_ids is not None:
+            if logits.ndim != 2:
+                raise ValueError(
+                    f"logits must be [B, V] when allowed_token_ids is set, got {tuple(logits.shape)}"
+                )
+            allowed = torch.as_tensor(
+                sorted({int(t) for t in allowed_token_ids}),
+                device=logits.device,
+                dtype=torch.long,
+            )
+            if allowed.numel() == 0:
+                raise ValueError("allowed_token_ids must not be empty")
+            if int(allowed.max().item()) >= logits.size(-1) or int(allowed.min().item()) < 0:
+                raise ValueError(
+                    f"allowed_token_ids out of vocabulary range [0, {logits.size(-1)})"
+                )
+            allowed_mask = torch.zeros_like(logits, dtype=torch.bool)
+            allowed_mask[..., allowed] = True
+            logits = logits.masked_fill(~allowed_mask, float("-inf"))
+
         if temperature is not None and temperature <= 0:
             return logits.argmax(dim=-1)
 

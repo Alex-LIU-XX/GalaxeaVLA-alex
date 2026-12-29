@@ -202,6 +202,17 @@ model_arch:
     top_p: 0.95
     repetition_penalty: 1.2
     no_repeat_ngram_size: 3
+  # LFT (Latent Future Tokens): optional future-latent token modality.
+  # Default off. When enabled, InputPreprocessor registers
+  # <future_0>...<future_{codebook_size-1}> and the AR stream can predict K
+  # future tokens before action tokens. Teacher latents are precomputed offline.
+  future:
+    enabled: false
+    num_tokens: 8
+    codebook_size: 1024
+    token_prefix: "<future_"
+    ce_weight: 1.0
+    do_sample: false
   vision:
     name: g05.models.g05.qwen35.vision.Qwen3_5VisionModel
     depth: 24

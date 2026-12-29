@@ -498,6 +498,7 @@ def rollout_and_calculate_metrics(
         loss, loss_value_dict = model(batch)
         teacher_forcing_acc = model.train_action_accuracy
         teacher_forcing_cot_acc = getattr(model, "train_cot_accuracy", 0.0)
+        teacher_forcing_future_acc = getattr(model, "train_future_accuracy", 0.0)
         if "ce_loss" in loss_value_dict:
             teacher_forcing_ce_loss = loss_value_dict["ce_loss"].cpu().item()
         else:
@@ -523,6 +524,7 @@ def rollout_and_calculate_metrics(
 
     recent_metrics["teacher_forcing/ar_action_acc"] = teacher_forcing_acc
     recent_metrics["teacher_forcing/ar_cot_acc"] = teacher_forcing_cot_acc
+    recent_metrics["teacher_forcing/ar_future_acc"] = teacher_forcing_future_acc
     recent_metrics["teacher_forcing/ar_action_ce_loss"] = teacher_forcing_ce_loss
     recent_metrics["teacher_forcing/fm_loss"] = fm_loss
 

@@ -22,6 +22,7 @@
 - [Qwen3.5 设计文档](architecture/qwen35_design.md) — Qwen3.5 backbone 架构差异（MRoPE、GatedDeltaNet、SparseKVCache、Conv3D Vision）
 - [Qwen3.5 MEM 多帧概述](architecture/qwen_mem_overview.md) — 多帧记忆（MEM）机制与数据流
 - [G05 模型结构分析](architecture/g05_model_structure_2026-12-20.md) — 源码还原的组件/张量契约、训练前向、prefill/AR/FM 推理与已知风险
+- [LFT（Latent Future Tokens）](latent-future-tokens.md) — 可选 future-latent token 模态、离线 latent→code 缓存、训练 CE、推理顺序与回滚
 
 ## 数据
 
@@ -53,6 +54,25 @@
 | 文档 | 内容 |
 |------|------|
 <!-- AUTO-FINAL-REPORTS:START -->
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-23-04.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-23-04.md) | `onedemo_random_full39_fm_1000_seed7_lr1e6` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-23-03.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-23-03.md) | `onedemo_random21_fm_500_seed9_lr1e6` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-23-02.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-23-02.md) | `onedemo_random21_fm_500_seed8_lr1e6` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-23.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-23.md) | `onedemo_random21_fm_500_seed7_lr1e6` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22-07.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22-07.md) | `onedemo_random_all_fm_500_bs8_ckptae_lr1e6` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22-06.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22-06.md) | `onedemo_stove_fm_500_bs8_ckptae_lr1e6` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22-05.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22-05.md) | `onedemo_stove_fm_500_bs8_ckptae` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22-04.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22-04.md) | `onedemo_random_all_fm_500_bs8_ckptae` / libero_g05_fm_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22-03.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22-03.md) | `onedemo_random_all_fm_500_bs2ga4_nf4` / libero_g05_fm_bs8_8bit_4090 / 失败 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22-02.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22-02.md) | `onedemo_random_all_fm_500_bs4ga2` / libero_g05_fm_bs8_8bit_4090 / 失败 / 开环：未执行（已跳过） |
+| [train-libero-g05-fm-bs8-8bit-4090_2026-12-22.md](reports/train-libero-g05-fm-bs8-8bit-4090_2026-12-22.md) | `onedemo_random_all_fm_500` / libero_g05_fm_bs8_8bit_4090 / 失败 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-bs8-8bit-4090_2026-12-22-06.md](reports/train-libero-g05-ar-bs8-8bit-4090_2026-12-22-06.md) | `onedemo_random_all_500` / libero_g05_ar_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-bs8-8bit-4090_2026-12-22-05.md](reports/train-libero-g05-ar-bs8-8bit-4090_2026-12-22-05.md) | `onedemo_random_500` / libero_g05_ar_bs8_8bit_4090 / 中断 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-bs8-8bit-4090_2026-12-22-04.md](reports/train-libero-g05-ar-bs8-8bit-4090_2026-12-22-04.md) | `onedemo_recovery_500` / libero_g05_ar_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-bs8-8bit-4090_2026-12-22-03.md](reports/train-libero-g05-ar-bs8-8bit-4090_2026-12-22-03.md) | `onedemo_stove_500` / libero_g05_ar_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-bs8-8bit-4090_2026-12-22-02.md](reports/train-libero-g05-ar-bs8-8bit-4090_2026-12-22-02.md) | `smoke_one_demo2` / libero_g05_ar_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-bs8-8bit-4090_2026-12-22.md](reports/train-libero-g05-ar-bs8-8bit-4090_2026-12-22.md) | `smoke_one_demo` / libero_g05_ar_bs8_8bit_4090 / 失败 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21-02.md](reports/train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21-02.md) | `lft_full_5000_20261221` / libero_g05_ar_lft_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
+| [train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21.md](reports/train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21.md) | `lft_smoke_2step_20261221` / libero_g05_ar_lft_bs8_8bit_4090 / 成功 / 开环：未执行（已跳过） |
 | [train-libero-g05-ar-20k-dlc-8xh200-bs32_2026-12-21.md](reports/train-libero-g05-ar-20k-dlc-8xh200-bs32_2026-12-21.md) | `smoke_2026-12-21_15-28-48` / libero_g05_ar_20k_dlc_8xh200_bs32 / 成功 / 开环：通过（执行成功） |
 | [train-libero-g05-08b-ar-bs8-8bit-4090_2026-12-21-02.md](reports/train-libero-g05-08b-ar-bs8-8bit-4090_2026-12-21-02.md) | `smoke_2026-12-21_10-16-30` / libero_g05_08b_ar_bs8_8bit_4090 / 成功 / 开环：通过（执行成功） |
 | [train-libero-g05-08b-ar-bs8-8bit-4090_2026-12-21.md](reports/train-libero-g05-08b-ar-bs8-8bit-4090_2026-12-21.md) | `smoke_2026-12-21_10-08-25` / libero_g05_08b_ar_bs8_8bit_4090 / 成功 / 开环：通过（执行成功） |

@@ -59,6 +59,8 @@ class InferenceState:
     device: torch.device = None
     generated_texts: Optional[List[str]] = None
     generated_ids: Optional[torch.Tensor] = None
+    # LFT: K future-token ids generated before actions (None when LFT is off).
+    future_ids: Optional[torch.Tensor] = None
 
     def check_invariants(self, where: str = "") -> None:
         from .model.utils import kv_cache_seq_len
@@ -212,6 +214,7 @@ class G05Policy(BasePolicy):
             model_type=self.default_model_type,
             model_cfg=model_cfg,
             add_loc_tokens=bool(model_cfg.get("add_loc_tokens", False)),
+            future_config=model_cfg.get("future", None),
         )
         self.action_tokenizer = self.processor.action_tokenizer
         self._post_processor_init()
@@ -221,6 +224,19 @@ class G05Policy(BasePolicy):
         self.continuous_action = model_cfg.continuous_action
         self.return_continuous_action = model_cfg.return_continuous_action
         self.predict_cot = model_cfg.predict_cot
+        future_cfg = model_cfg.get("future", None)
+        self.future_config = future_cfg
+        self.predict_future = (
+            bool(future_cfg.get("enabled", False)) if future_cfg is not None else False
+        )
+        self.future_num_tokens = (
+            int(future_cfg.get("num_tokens", 0)) if self.predict_future else 0
+        )
+        if self.predict_future and self.future_num_tokens <= 0:
+            raise ValueError(
+                "future.enabled=true requires future.num_tokens > 0 "
+                f"(got {self.future_num_tokens})"
+            )
         self.language_loss_weight = float(model_cfg.get("language_loss_weight", 1.0))
         self.num_input_images = model_cfg.num_input_images
         self.max_chunk_token_length = model_cfg.max_chunk_token_length
@@ -242,6 +258,28 @@ class G05Policy(BasePolicy):
                 f"eos_blk={ar.eos_blk_id}, block_size={ar.block_size}"
             )
         self._sync_bar_runtime(tc)
+
+        # --- LFT future-token range / CE weight. Optional; default off. ---
+        if self.predict_future:
+            future_range = self.processor.future_token_range
+            if future_range is None:
+                raise ValueError(
+                    "future.enabled=true but InputPreprocessor did not register future tokens"
+                )
+            self.model.ar_helper.set_future_token_range(*future_range)
+            self.model.ar_helper.future_ce_weight = float(
+                future_cfg.get("ce_weight", 1.0)
+            )
+            processor_k = getattr(self.processor, "future_num_tokens", None)
+            if processor_k is not None and int(processor_k) != self.future_num_tokens:
+                raise ValueError(
+                    "future.num_tokens mismatch: model "
+                    f"{self.future_num_tokens} vs processor {processor_k}"
+                )
+            logger.info(
+                f"[G05Policy] LFT enabled: K={self.future_num_tokens}, "
+                f"future_range={future_range}, ce_weight={self.model.ar_helper.future_ce_weight}"
+            )
 
         # --- Sync EOV token ID, used as AR generate_text stop token. ---
         self.model.ar_helper.eov_token_id = self.processor.eov_token_id
@@ -701,6 +739,7 @@ class G05Policy(BasePolicy):
         overall_accuracy = loss_dict.pop("overall_accuracy", 0.0)
         action_accuracy = loss_dict.pop("action_accuracy", 0.0)
         cot_accuracy = loss_dict.pop("cot_accuracy", 0.0)
+        future_accuracy = loss_dict.pop("future_accuracy", 0.0)
 
         # Accumulate into TrainAccuracyAccumulator; finetune flushes at log steps.
         # - When grad_accum > 1, keep all micro-batches instead of only the last one.
@@ -712,12 +751,15 @@ class G05Policy(BasePolicy):
             # Record cot_accuracy only when COT prediction is actually enabled; otherwise
             # the always-zero field is just noise.
             self._train_acc.push("cot", cot_accuracy)
+        if self.predict_future:
+            self._train_acc.push("future", future_accuracy)
 
         # Instantaneous values from this single forward (current batch only), read
         # directly by metric.py teacher-forcing eval. Training log-step means use
         # flush_train_accuracy().
         self.train_action_accuracy = overall_accuracy
         self.train_cot_accuracy = cot_accuracy if self.predict_cot else 0.0
+        self.train_future_accuracy = future_accuracy if self.predict_future else 0.0
 
         if "ce_loss" in loss_dict and self.language_loss_weight != 1.0:
             loss_dict["ce_loss"] = loss_dict["ce_loss"] * self.language_loss_weight
@@ -817,6 +859,7 @@ class G05Policy(BasePolicy):
         stop_token_ids: Optional[List[int]] = None,
         trim_token_ids: Optional[List[int]] = None,
         return_updated_state: bool = True,
+        log_text: bool = True,
         **ar_kwargs,
     ) -> InferenceState:
         """Stage 2: AR text generation for CoT inference or VQA answers.
@@ -858,12 +901,53 @@ class G05Policy(BasePolicy):
         state.kv_cache = ar_output.get("past_key_values", state.kv_cache)
         state.last_hidden = ar_output.get("last_hidden", state.last_hidden)
         state.generated_ids = generated_ids
-        state.generated_texts = self.processor.decode_text(generated_ids, trim_token_ids)
-        if state.generated_texts:
-            logger.info("[CoT] %s", state.generated_texts)
+        if log_text:
+            state.generated_texts = self.processor.decode_text(generated_ids, trim_token_ids)
+            if state.generated_texts:
+                logger.info("[CoT] %s", state.generated_texts)
+        else:
+            state.generated_texts = None
         # Validate only when state was actually updated.
         if new_attn_mask is not None:
             state.check_invariants(where="generate_text exit")
+        return state
+
+    @torch.no_grad()
+    def generate_future(self, state: InferenceState) -> InferenceState:
+        """Stage 2b: generate exactly K future-latent tokens before actions.
+
+        Sampling is restricted to the registered `<future_i>` vocabulary range.
+        Existing CoT ids (if any) are preserved in `state.generated_ids`, while
+        the K future ids are stored separately in `state.future_ids` for
+        diagnostics and recaching.
+        """
+        if not self.predict_future:
+            return state
+        if self.future_num_tokens <= 0:
+            raise ValueError("predict_future requires future.num_tokens > 0")
+        future_range = self.processor.future_token_range
+        if future_range is None:
+            raise ValueError("predict_future requires registered future tokens")
+        future_cfg = self.future_config or {}
+        prev_ids = state.generated_ids
+        state = self.generate_text(
+            state,
+            max_new_tokens=self.future_num_tokens,
+            stop_token_ids=None,
+            allowed_token_ids=list(range(future_range[0], future_range[1])),
+            do_sample=bool(future_cfg.get("do_sample", False)),
+            log_text=False,
+        )
+        future_ids = state.generated_ids
+        if future_ids is None or future_ids.size(1) != self.future_num_tokens:
+            got = None if future_ids is None else future_ids.size(1)
+            raise RuntimeError(
+                f"LFT expected exactly {self.future_num_tokens} future tokens, got {got}"
+            )
+        state.future_ids = future_ids
+        state.generated_ids = (
+            torch.cat([prev_ids, future_ids], dim=1) if prev_ids is not None else future_ids
+        )
         return state
 
     @torch.no_grad()
@@ -1068,6 +1152,14 @@ class G05Policy(BasePolicy):
             timing["cot_generate_text_ms"] = (time.monotonic() - t0) * 1000.0
             results["cot_text"] = state.generated_texts
             results["generated_ids"] = state.generated_ids
+
+        # Stage 2b: LFT future-latent tokens (optional, after CoT, before action).
+        if self.predict_future:
+            t0 = time.monotonic()
+            state = self.generate_future(state)
+            _sync_if_cuda_available()
+            timing["future_generate_ms"] = (time.monotonic() - t0) * 1000.0
+            results["future_token_ids"] = state.future_ids
 
         # Stage 3: action generation.
         need_action = self.discrete_action or self.continuous_action

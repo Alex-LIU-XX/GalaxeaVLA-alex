@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "status": "approved",
+  "plan": "/root/workspace/GalaxeaVLA_dlc/docs/dlc/plans/libero_g05_ar_20k_bs32_20261221.yaml",
+  "plan_sha256": "86d9a91738f3b1edce187952f5e670c4f8075fc61561bfc2c516659bccaebbd5",
+  "approved_at": "2026-12-21T09:50:59Z",
+  "approved_by": "LXX",
+  "note": "",
+  "summary": "RUN_ID       : libero_g05_ar_20k_bs32_20261221\nJOB_NAME     : g05-libero-ar-20k-bs32\nCOMMIT       : 1b80d5322c5bdbfafc3bb8253d587551916fc8f7 (dirty=False)\nTRAIN CONFIG : configs/task/libero_g05_ar_20k_dlc_8xh200_bs32.yaml\nLAUNCHER     : scripts/run/finetune.sh\nIMAGE        : zerith-registry-vpc.cn-beijing.cr.aliyuncs.com/data_model/starvla_train_orion:0819-flat\nDLC RESOURCE : quota1p18mbugdq4  region=cn-beijing\nDLC SCALE    : replicas=1 gpus/node=8 cpu=184 mem=1800Gi shm=1800Gi\nCONTAINER    : /mnt/shared/code/alex/GalaxeaVLA\nMODEL        : /mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt\nDATASET      : /mnt/shared/datasets/G05-LIBERO-Dataset\nRUN ROOT     : /mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200\nSWANLAB      : project=g05 mode=online workspace=personal\nGATES        : storage_planning=passed, train_infra=passed, swanlab_api=passed\nMOUNTS       :\n  - model    /mnt/shared/models/G05 <- bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/models/G05/ (ro)\n  - dataset  /mnt/shared/datasets/G05-LIBERO-Dataset <- bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/datasets/G05-LIBERO-Dataset/ (rw)\n  - code     /mnt/shared/code/alex/GalaxeaVLA <- bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/code/alex/GalaxeaVLA/ (rw)\n  - output   /mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200 <- bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/users/alex/GraspVLA-playground/smoke/GalaxeaVLA__dlc_ar_8xh200/ (rw)\n  - cache    /mnt/shared/code/alex/GalaxeaVLA_env <- bmcpfs://cpfs-03001ytvtva8jrd03sgmv-vpc-c283dg.cn-beijing.cpfs.aliyuncs.com/shared/code/alex/GalaxeaVLA_env/ (ro)"
+}

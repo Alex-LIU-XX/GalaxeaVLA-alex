@@ -8,6 +8,7 @@ from .samples_builder import BaseSamplesBuilder
 from copy import deepcopy
 from g05.utils.data.normalizer import NormMode
 from g05.data_processor.transforms.action_filter import BaseActionFilter
+from g05.future.cache import FutureTokenCache, attach_future_tokens
 
 import logging
 
@@ -79,6 +80,9 @@ class GalaxeaCoTProcessor(FullProcessor):
         samples_builder: Optional[Any] = None,
         # image resize override: patches Resize in transforms; backward-compatible (None = no-op)
         image_resize: Optional[List[int]] = None,
+        # LFT: optional offline code-index cache. None keeps the legacy path.
+        future_token_cache_path: Optional[str] = None,
+        future_num_tokens: Optional[int] = None,
     ):
         self.pad_token_id = pad_token_id
         self.image_token_index = image_token_index
@@ -124,6 +128,16 @@ class GalaxeaCoTProcessor(FullProcessor):
 
         # Hardcode mode
         self.hardcode_instruction = hardcode_instruction
+
+        # LFT future-token cache (read-only; code indices are mapped by the model
+        # side InputPreprocessor after vocabulary registration).
+        self.future_token_cache_path = future_token_cache_path
+        self.future_num_tokens = future_num_tokens
+        self.future_token_cache = (
+            FutureTokenCache(future_token_cache_path)
+            if future_token_cache_path
+            else None
+        )
 
         image_sizes = {
             meta["key"]: (meta["shape"][1], meta["shape"][2])
@@ -220,6 +234,14 @@ class GalaxeaCoTProcessor(FullProcessor):
 
         sample = self.build_action_sample(data, sample)
         sample["idx"] = data["idx"]
+
+        if self.future_token_cache is not None or data.get("future_tokens") is not None:
+            data = attach_future_tokens(
+                data,
+                self.future_token_cache,
+                self.future_num_tokens,
+            )
+            sample["future_tokens"] = data["future_tokens"]
         for meta_key in ("task", "embodiment", "dataset_locator"):
             if meta_key in data:
                 sample[meta_key] = data[meta_key]

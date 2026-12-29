@@ -36,13 +36,14 @@ class TrainAccuracyAccumulator:
     Field semantics, guaranteed by the Policy caller:
       - overall       — all-token accuracy (text + action)
       - action_token  — action-token-only accuracy, the true action accuracy
-      - cot           — non-action token accuracy, recorded only for predict_cot
+      - cot           — non-action, non-future token accuracy, recorded only for predict_cot
+      - future        — future-token accuracy, recorded only for predict_future
 
     Allowed fields are restricted by ``VALID_FIELDS`` to avoid silently swallowing
     typos. Fields not listed in ``VALID_FIELDS`` raise ``ValueError``.
     """
 
-    VALID_FIELDS = ("overall", "action_token", "cot")
+    VALID_FIELDS = ("overall", "action_token", "cot", "future")
 
     def __init__(self):
         self._values: Dict[str, List[float]] = {}

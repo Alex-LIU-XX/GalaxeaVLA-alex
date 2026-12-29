@@ -45,6 +45,43 @@ def validate_train_config(cfg: DictConfig) -> None:
             )
 
     # ------------------------------------------------------------------
+    # Check 1b: LFT future-token config (optional; default off)
+    # ------------------------------------------------------------------
+    future_enabled = OmegaConf.select(
+        cfg, "model.model_arch.future.enabled", default=False
+    )
+    if future_enabled:
+        for key, path in (
+            ("num_tokens", "model.model_arch.future.num_tokens"),
+            ("codebook_size", "model.model_arch.future.codebook_size"),
+        ):
+            value = OmegaConf.select(cfg, path, default=None)
+            if value is None or int(value) <= 0:
+                errors.append(
+                    f"[future.{key}] future.enabled=true requires positive "
+                    f"{path}; got {value!r}"
+                )
+        future_cache_path = OmegaConf.select(
+            cfg, "model.processor.future_token_cache_path", default=None
+        )
+        if future_cache_path:
+            resolved_cache = Path(str(future_cache_path)).expanduser()
+            if not resolved_cache.exists():
+                errors.append(
+                    f"[future_token_cache_path] future token cache does not exist: "
+                    f"{resolved_cache}\n"
+                    "  Hint: run scripts/precompute_future_tokens.py or set "
+                    "G05_FUTURE_TOKEN_CACHE."
+                )
+        model_k = OmegaConf.select(cfg, "model.model_arch.future.num_tokens", default=None)
+        processor_k = OmegaConf.select(cfg, "model.processor.future_num_tokens", default=None)
+        if model_k is not None and processor_k is not None and int(model_k) != int(processor_k):
+            errors.append(
+                f"[future.num_tokens] model.model_arch.future.num_tokens={model_k} != "
+                f"model.processor.future_num_tokens={processor_k}"
+            )
+
+    # ------------------------------------------------------------------
     # Check 2: action_dim must equal sum(max_action_shape_meta.values()) when both present.
     #
     # NOTE: We compare action_dim against max_action_shape_meta (the task-specific

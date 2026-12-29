@@ -1292,6 +1292,8 @@ def finetune(cfg: DictConfig):
                             log_dict["train/action_token_accuracy"] = _acc["action_token"]
                         if "cot" in _acc:
                             log_dict["train/cot_accuracy"] = _acc["cot"]
+                        if "future" in _acc:
+                            log_dict["train/future_accuracy"] = _acc["future"]
 
                         if step % cfg.eval_steps == 0:
                             _train_time_in_period = time.time() - _period_train_start

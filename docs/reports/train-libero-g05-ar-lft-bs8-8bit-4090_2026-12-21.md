@@ -1,0 +1,178 @@
+---
+title: "libero_g05_ar_lft_bs8_8bit_4090 训练最终报告（lft_smoke_2step_20261221）"
+date: 2026-12-21
+status: final
+author: LXX
+category: reports
+doc_type: testing
+run_id: "lft_smoke_2step_20261221"
+task: "libero_g05_ar_lft_bs8_8bit_4090"
+tags: [G05, training, final-report, auto]
+---
+
+# libero_g05_ar_lft_bs8_8bit_4090 训练最终报告
+
+> **最终状态**：成功｜**RUN_ID**：`lft_smoke_2step_20261221`｜**生成时间**：2026-12-21T16:18:35+08:00
+> **一句话结论**：训练完成 2/2 步；最终权重 `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt`；开环测试：未执行（已跳过）（explicitly disabled by G05_OPEN_LOOP=0）。
+> **最终权重位置**：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt`　**训练数据集**：`libero (1 dirs; 388 episodes / 104,280 frames / 10 tasks); 104,118 train samples`
+
+## 1. 摘要
+
+- 训练状态：成功完成 2 步（exit_code=0）。
+- 最终产物：权重 `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt`（存在（10.66 GiB；sha256 `2c8db463c6a27e2138aa33dfe1e1cf01e19a32c9ae521848e9ad2449c5e30d33`）），report `/root/workspace/GalaxeaVLA/docs/reports/train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21.md`。
+- 数据与规模：libero (1 dirs; 388 episodes / 104,280 frames / 10 tasks); 104,118 train samples；数据集版本 v3.0；train samples 104118；eval samples N/A。
+- 基本配置摘要：g05.models.g05.g05_policy_qwen35.G05PolicyQwen35 + bf16，batch 8 × GPU 1 × grad_accum 1（global batch 8），max_steps 2，seed 7。
+- 训练效果：最终 loss 30.3797；吞吐 N/A samples/s；峰值显存 37.97 GiB（allocated）。
+- 开环测试：未执行（已跳过）；explicitly disabled by G05_OPEN_LOOP=0。
+
+## 2. 训练元信息
+
+| 项目 | 值 |
+| --- | --- |
+| RUN_ID | `lft_smoke_2step_20261221` |
+| 代码版本 | `1b80d5322c5bdbfafc3bb8253d587551916fc8f7`（分支 `dev/alex`；是否有未提交改动：是） |
+| 日期 / 时长 | 2026-12-21T16:17:10+08:00 → 2026-12-21T16:18:35+08:00（总耗时 0h 1m 25s） |
+| 硬件 | NVIDIA GeForce RTX 4090 (46068 MiB); 16 CPU threads; 117.9 GiB RAM |
+| 软件环境 | python=3.10.16 / platform=Linux-5.10.134-013.5.kangaroo.al8.x86_64-x86_64-with-glibc2.35 / torch=2.7.1+cu128 / transformers=4.57.1 / accelerate=1.8.1 / hydra=1.3.2 / flash_attn=2.8.0.post2 / cuda=12.8 / cuda_available=True |
+| 训练启动入口 | `/root/workspace/GalaxeaVLA/scripts/run/finetune.sh`（归档副本：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/archive/finetune.sh`） |
+| 复现命令 | `G05_OUTPUT_DIR="/mnt/shared/smoke/GalaxeaVLA__training-outputs" EXP_NAME="lft_smoke_2step_20261221" SMOKE=1 bash scripts/run/finetune.sh 1 libero_g05_ar_lft_bs8_8bit_4090 model.model_arch.future.codebook_size=1024` |
+
+## 3. 产物与权重位置
+
+| 产物 | 路径 | 大小 / 校验 | 说明 |
+| --- | --- | --- | --- |
+| **最终权重** | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt` | 10.66 GiB / sha256 `2c8db463c6a27e2138aa33dfe1e1cf01e19a32c9ae521848e9ad2449c5e30d33` | 存在性：存在（10.66 GiB；sha256 `2c8db463c6a27e2138aa33dfe1e1cf01e19a32c9ae521848e9ad2449c5e30d33`）；开环加载：未执行（已跳过） |
+| 中间权重 / checkpoint | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints` | 1 个 step 文件 | step_2.pt |
+| 模型/训练配置 | `/root/workspace/GalaxeaVLA/configs/task/libero_g05_ar_lft_bs8_8bit_4090.yaml`、`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.json` | — | 原始 YAML 归档：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/archive/task.yaml`；effective YAML：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.yaml` |
+| 归一化/统计量 sidecar | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/dataset_stats.json` | 97.25 KiB | 与权重同 run：是 |
+| 训练日志 / trace | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/logs/train_console.log` | 97.73 KiB | Hydra/Python 日志目录：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/logs` |
+| 冒烟产物（如有） | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221` | — | smoke tier 独立 run |
+| 最终报告 | `/root/workspace/GalaxeaVLA/docs/reports/train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21.md` | — | 本文档 |
+
+**权重位置确认**：
+
+- 实际存放路径：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt`
+- 存在性检查：存在（10.66 GiB；sha256 `2c8db463c6a27e2138aa33dfe1e1cf01e19a32c9ae521848e9ad2449c5e30d33`）
+- 加载验证：训练日志 `946/946 keys loaded; partial=2; missing=0; unexpected=0`；开环测试 未执行（已跳过）。
+- 使用的配置与 sidecar：`/root/workspace/GalaxeaVLA/configs/task/libero_g05_ar_lft_bs8_8bit_4090.yaml`、`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.json`、`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/dataset_stats.json`。
+
+## 4. 训练数据集
+
+| 项目 | 值 |
+| --- | --- |
+| 数据集名称 / 版本 | libero / v3.0 |
+| 存放路径 | `/root/workspace/GalaxeaVLA/data/libero/libero_10_no_noops_lerobot` |
+| 规模 | 388 episodes / 104,280 frames / 10 tasks |
+| 数据划分 | train/eval split 配置：val_set_proportion=0.0001；train samples=104118；eval samples=N/A |
+| 动作 / state 口径 | action_size=32，obs_size=1，action_dim=27，proprio_dim=27，horizon=32 |
+| 归一化统计量 | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/dataset_stats.json`（随 run 保存）；norm mode=q01/q99 |
+| 数据过滤 / 权值 | 见 `/root/workspace/GalaxeaVLA/configs/task/libero_g05_ar_lft_bs8_8bit_4090.yaml` 与归档 effective config；data target=g05.data.mixture_lerobot_dataset.MixtureLerobotDataset |
+
+## 5. 基本训练参数配置
+
+- **YAML 真源**：`/root/workspace/GalaxeaVLA/configs/task/libero_g05_ar_lft_bs8_8bit_4090.yaml`（归档：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/archive/task.yaml`）
+- **生效配置快照**：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.json`（JSON，已解析）；YAML 副本：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.yaml`。
+
+| 参数 | 生效值 | 来源 / 说明 |
+| --- | --- | --- |
+| 模型 / 框架 | `g05.models.g05.g05_policy_qwen35.G05PolicyQwen35` | `configs/task` + `configs/model` |
+| 预训练权重 | `checkpoints/g05-base/checkpoints/model_state_dict.pt` | YAML `model.pretrained_ckpt` / `model.model_arch.pretrained_model_path` |
+| 精度 | bf16 | `model.enable_bf16_training`；weights_to_bf16=False |
+| per-device batch | 8 | `model.batch_size` |
+| 梯度累积 / global batch | 1 / 8 | batch×GPU×accum；world_size=1 |
+| 序列长度 / action horizon | action_size=32；horizon=32 | YAML |
+| 优化器 / 权重衰减 | AdamW8bit / 0.01 | `model` 配置 |
+| 学习率 / scheduler | 1e-05 / warmup_constant_cosine / warmup 250 | `model` 配置 |
+| 最大步数 / 存档间隔 | 2 / 2500 | 实际完成 2 |
+| seed / 确定性 | 7 / 未强制确定性 | `configs/train.yaml` |
+| 并行 / 卡数 / 拓扑 | DDP / 1 GPU(s) | 启动器 `/root/workspace/GalaxeaVLA/scripts/run/finetune.sh` |
+| resume / 初始权重 | 否 / 从预训练开始 | `resume_ckpt`=None |
+| 其他关键开关 | discrete_action=True，continuous_action=False，torch_compile=False | 见 effective config |
+
+## 6. 训练结果
+
+| 指标 | 数值 | 条件 / 说明 |
+| --- | --- | --- |
+| 完成步数 / 总步数 | 2 / 2 | exit_code=0 |
+| 最终 loss | 30.3797 | ce_loss / 训练日志 |
+| 训练吞吐 | N/A samples/s；N/A steps/s | wandb summary |
+| 总耗时 | 0h 1m 25s | 启动到训练结束 |
+| 峰值显存 | 37.97 GiB allocated / 38.09 GiB reserved | 日志峰值（每进程） |
+| 其他指标 | action_token_acc=N/A；overall_acc=N/A；MFU=N/A | wandb summary |
+
+**训练过程问题**：无
+**收敛/可接受性判断**：本次为短程 smoke/test，仅验证 infra 链路，不代表最终模型质量。
+
+## 7. 开环测试报告
+
+> 必填。测试对象是最终权重，加载与训练同档位的配置/统计量。
+
+### 7.1 测试配置
+
+| 项目 | 值 |
+| --- | --- |
+| 测试权重 | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt`（checkpoint：`step_2.pt`） |
+| 测试数据集 / 划分 | libero / val（版本：v3.0） |
+| 样本量 | max_datasets=1；eval_episodes_num=1；max_eval_batches=4 |
+| 测试命令 | `/root/workspace/GalaxeaVLA/.venv/bin/python scripts/eval_open_loop.py --ckpt_path /mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt max_datasets=1 eval_episodes_num=1 output_dir=/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/open_loop max_eval_batches=4` |
+| 环境 | NVIDIA GeForce RTX 4090 (46068 MiB); 16 CPU threads; 117.9 GiB RAM；Python 3.10.16 |
+| 配置与 sidecar | `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.json` / `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/dataset_stats.json`（实际输出：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/open_loop`） |
+
+### 7.2 加载与预处理校验
+
+- 权重加载：训练日志 `946/946 keys loaded; partial=2; missing=0; unexpected=0`；最终开环状态：未执行（已跳过）。
+- 输入预处理：图像/状态/动作按 `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.json` 与 `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/dataset_stats.json` 重建；训练配置 norm mode=q01/q99。
+- 归一化/反归一化：开环脚本加载 run 内 `dataset_stats.json`，与训练 sidecar 同档位。
+- 输出形状：action_size=32，action_dim=27，horizon=32；由 `eval_open_loop.py` 校验。
+
+### 7.3 指标
+
+| 指标 | 数值 | 样本量 / 条件 | 通过阈值 | 判定 |
+| --- | --- | --- | --- | --- |
+| 开环动作 L1/MAE | 未执行 | explicitly disabled by G05_OPEN_LOOP=0 | — | 未判定 |
+
+### 7.4 结论与证据
+
+- **开环判定**：未执行（已跳过）；explicitly disabled by G05_OPEN_LOOP=0
+- 图表/日志/产物路径：`/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/open_loop`（eval.log、metrics.json、command.txt）
+- 失败样本 / 异常：见 eval.log；本次未通过/未执行。
+
+### 7.5 未执行时的说明
+
+未执行/未完成原因：explicitly disabled by G05_OPEN_LOOP=0。
+补测命令：`/root/workspace/GalaxeaVLA/.venv/bin/python scripts/eval_open_loop.py --ckpt_path /mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/checkpoints/step_2.pt max_datasets=1 eval_episodes_num=1 output_dir=/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/open_loop max_eval_batches=4`
+
+## 8. 问题、风险与未覆盖项
+
+- 已知问题：无（以日志与快照为准）。
+- 风险：这是短程 smoke/test，权重仅用于验证链路，不应作为正式结果。
+- 未覆盖：开环测试 未执行（已跳过）：explicitly disabled by G05_OPEN_LOOP=0
+- 对后续训练的前置建议：迁移/重训前复用本 run 的 effective config、archive 和 dataset stats。
+
+## 9. 复现与附件
+
+### 9.1 复现步骤
+
+```bash
+# 工作目录：<repo>/
+# 前置条件：source .env（或让启动器自动加载）；确认权重、数据和 GPU。
+G05_OUTPUT_DIR="/mnt/shared/smoke/GalaxeaVLA__training-outputs" EXP_NAME="lft_smoke_2step_20261221" SMOKE=1 bash scripts/run/finetune.sh 1 libero_g05_ar_lft_bs8_8bit_4090 model.model_arch.future.codebook_size=1024
+```
+
+### 9.2 证据文件
+
+| 文件 / 路径 | 内容 |
+| --- | --- |
+| `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/logs/train_console.log` | 训练控制台日志 |
+| `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/effective_config.json` | 生效配置快照 |
+| `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/archive/task.yaml` | 原始 task YAML 归档 |
+| `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/archive/finetune.sh` | 启动脚本归档 |
+| `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/dataset_stats.json` | 归一化/统计量 sidecar |
+| `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/open_loop` | 开环测试结果/日志 |
+| `/root/workspace/GalaxeaVLA/docs/reports/train-libero-g05-ar-lft-bs8-8bit-4090_2026-12-21.md` | 本报告 |
+
+### 9.3 参考链接
+
+- 训练脚本：`/root/workspace/GalaxeaVLA/scripts/run/finetune.sh`（归档 `/mnt/data/GraspVLA-playground/smoke/GalaxeaVLA__training-outputs/libero_g05_ar_lft_bs8_8bit_4090/lft_smoke_2step_20261221/archive/finetune.sh`）
+- 数据集/权重来源：见 `/root/workspace/GalaxeaVLA/configs/task/libero_g05_ar_lft_bs8_8bit_4090.yaml` 与 effective config
+- 报告索引：`docs/README.md`

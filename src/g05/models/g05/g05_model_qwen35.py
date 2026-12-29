@@ -463,8 +463,15 @@ class G05ModelQwen35(G05Model):
             cache = self.ar_helper._last_ce_cache
             action_accuracy = cache["action_accuracy"] if cache else 0.0
             cot_accuracy = cache["cot_accuracy"] if cache else 0.0
+            future_accuracy = cache.get("future_accuracy", 0.0) if cache else 0.0
         else:
-            ce_loss, overall_accuracy, action_accuracy, cot_accuracy = None, 0.0, 0.0, 0.0
+            ce_loss, overall_accuracy, action_accuracy, cot_accuracy, future_accuracy = (
+                None,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )
 
         # AR-only configs have no FM objective, so avoid building the prefix cache
         # and running the action expert at all.
@@ -497,6 +504,7 @@ class G05ModelQwen35(G05Model):
             "overall_accuracy": overall_accuracy,
             "action_accuracy": action_accuracy,
             "cot_accuracy": cot_accuracy,
+            "future_accuracy": future_accuracy,
         }
 
     # ------------------------------------------------------------------

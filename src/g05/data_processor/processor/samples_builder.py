@@ -222,6 +222,32 @@ class BaseSamplesBuilder:
         return samples
 
 
+class FutureLatentSamplesBuilder(BaseSamplesBuilder):
+    """LFT template: predict K future-latent tokens before the action tokens.
+
+    The K codes are supplied by an offline teacher/tokenizer cache. At eval
+    time the suffix after `<EOV>` is stripped, so eval samples do not need
+    future codes; training requires them.
+    """
+
+    required_fields = ("future_tokens",)
+    eval_required_fields = ()
+
+    @property
+    def template(self) -> str:
+        return (
+            "<chat_user_prefix>" + self._images + "<bos>"
+            "Embodiment: <embodiment_text_!>; Task: <command_text_!_200> "
+            "State: <proprio_proprio_!>;"
+            "<chat_user_suffix><chat_assistant_prefix>"
+            "Action: <EOV><EOC><future_future><action_action>|<eos>"
+        )
+
+    def _populate_extra_samples(self, data: Dict[str, Any], samples: Dict[str, Any]) -> None:
+        if "future_tokens" in data and data["future_tokens"] is not None:
+            samples["future"] = data["future_tokens"]
+
+
 class BaseActionSamplesBuilderFMOnly(BaseSamplesBuilder):
     """Base Action Samples Builder FM-only: minimal VLA template with no CoT or extras.
 
