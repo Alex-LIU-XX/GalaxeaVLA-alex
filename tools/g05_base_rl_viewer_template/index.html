@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G0.5 base × Task9 World Model · LoRA-GRPO 训练可视化</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232563eb'/%3E%3Cpath d='M5 16.5 9.5 11l3 3L19 7.5' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#method" aria-label="回到训练方法">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V9"></path><path d="M10 18V5"></path><path d="M16 18v-7"></path><path d="M22 18V8"></path><path d="M3 20h18"></path></svg>
+    </span>
+    <span class="brand-text"><strong>GalaxeaVLA × vla-wm</strong><span>G0.5 base · Task9 WM LoRA-GRPO · 10k</span></span>
+  </a>
+  <div class="top-right">
+    <span class="top-pill">base <strong>G0.5 未微调 2.86B</strong></span>
+    <span class="top-pill">reward <strong>task9 v3.3 best@23k WM</strong></span>
+    <span class="top-pill">hardware <strong>RTX 4090 · 0.81 s/step</strong></span>
+  </div>
+</header>
+
+<main class="view">
+  <section class="hero card">
+    <div class="hero-copy">
+      <div class="eyebrow">G0.5 BASE × WORLD MODEL · GRPO + LoRA · LOCAL RTX 4090</div>
+      <h1>G0.5 base 用开炉子世界模型做 RL<br><span>10,000 步训练 · GPU 优化 · 闭环测试</span></h1>
+      <p class="hero-sub">从<strong>未微调的 G0.5 base</strong> 出发，用<strong>开炉子（LIBERO-Goal task9）v3.3 best@23k 世界模型</strong>给候选动作轨迹打分；每个提示采样 <strong>G=8</strong> 条 32 步 AR 动作 chunk，组内相对优势做 <strong>GRPO + adaptive KL</strong>，只训练 <strong>LoRA</strong>（20.89M 参数）。同时优化了 GPU 吞吐（bf16 权重常驻 + right_control 约束动作语法），最后在 <strong>held-out init states 20–39</strong> 做 LIBERO 闭环测试。</p>
+      <div class="hero-chips">
+        <span class="hero-chip">policy <strong>G05PolicyQwen35 · base frozen</strong></span>
+        <span class="hero-chip">LoRA <strong>rank 16 · alpha 32 · 187 模块</strong></span>
+        <span class="hero-chip">G=8 <strong>32-step chunk · 18 tokens</strong></span>
+        <span class="hero-chip">WM reward <strong>p(ẑ₁₀) − p(z₀)</strong></span>
+        <span class="hero-chip">closed-loop <strong>held-out init 20–39 × 20</strong></span>
+      </div>
+    </div>
+    <div class="hero-kpis" id="heroKpis"></div>
+  </section>
+
+  <div class="warn-banner" id="warnBanner"></div>
+
+  <section class="def-grid">
+    <article class="def-card">
+      <div class="def-top"><span class="def-dot blue"></span><span class="def-tag">Policy &amp; LoRA</span></div>
+      <h3>未微调 G0.5 base + LoRA 强化学习</h3>
+      <p>底座是官方 <code>g05-base</code>（2.86B，冻结），以 LIBERO AR-only 27D / proprio 27D / obs_size=1 / predict_cot=false 配置加载；LoRA 注入 VLM 的 <code>q_proj/k_proj/v_proj/o_proj/gate_proj/up_proj/down_proj/out_proj/in_proj_qkv/in_proj_z/in_proj_b/in_proj_a/output_proj</code> 共 187 个模块，rank 16 / alpha 32，20,886,992 个可训练参数。</p>
+      <div class="def-formula"><span>θ</span> = θ<sub>base</sub> + LoRA<sub>Δ</sub>(θ<sub>base</sub> frozen)</div>
+    </article>
+    <article class="def-card">
+      <div class="def-top"><span class="def-dot orange"></span><span class="def-tag">World-Model Reward</span></div>
+      <h3>冻结 task9 v3.3 best@23k 打分</h3>
+      <p>候选动作前 10 步 7D OSC 动作送入世界模型：V-JEPA 2-AC ViT-g encoder 给当前帧 patch tokens，<code>ACValuePredictorV31.encode(v, state7)</code> 得到 latent，<code>transition</code> 预测 10 步后 latent，process head 读出进度分；奖励是<strong>预测过程分增量</strong> <code>R = p(ẑ₁₀) − p(z₀)</code>，全程无梯度。</p>
+      <div class="def-formula"><span>R<sub>i</sub></span> = p<sub>WM</sub>(E(v<sub>t</sub>, s<sub>t</sub>), a<sub>i,1:10</sub>) − p<sub>WM</sub>(z<sub>t</sub>)</div>
+    </article>
+    <article class="def-card">
+      <div class="def-top"><span class="def-dot purple"></span><span class="def-tag">Headline Finding</span></div>
+      <h3>训练链路成功，但闭环是负结果</h3>
+      <p>固定验证提示的 WM 奖励从 <strong>0.0687 → 0.1405</strong>（best 0.1914@1k），10k 步训练无 NaN/OOM；但 held-out 闭环成功率：base <strong>16/20 (80%)</strong>、zero-init LoRA 对照 <strong>17/20 (85%)</strong>、RL final <strong>1/20 (5%)</strong>、RL best <strong>0/20</strong>。Zero-init 对照排除了 serving/加载故障，退化来自策略本身——该 WM 奖励与真实闭环成功错位 / reward hacking。</p>
+      <div class="def-formula"><span>闭环成功率</span>: 80% → 5% &nbsp;（WM 奖励 +104.6%）</div>
+    </article>
+  </section>
+
+  <nav class="tabbar card" id="tabbar" aria-label="G0.5 base RL 视图">
+    <button type="button" class="tab active" data-tab="method">1. 训练全流程</button>
+    <button type="button" class="tab" data-tab="curves">2. 训练曲线 &amp; 单步拆解</button>
+    <button type="button" class="tab" data-tab="gpu">3. GPU 优化</button>
+    <button type="button" class="tab" data-tab="closed">4. 闭环测试</button>
+    <button type="button" class="tab" data-tab="reports">5. 报告与产物</button>
+  </nav>
+
+  <!-- ===================== 1. Method ===================== -->
+  <section class="panel active" id="panel-method">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">HOW THE TRAINING WORKS</div>
+        <h2>训练是如何训练的？从 LIBERO 提示到世界模型奖励、GRPO 与 LoRA 更新</h2>
+        <p class="sub">一句话：每个 step 取一个 task9 提示状态，让 G0.5 base + LoRA 采样 G=8 条候选动作轨迹，用冻结的 task9 世界模型给每条候选打分，再在同一提示组内做 GRPO 相对优势更新；只训练 LoRA，底座冻结。</p>
+      </div>
+    </div>
+
+    <div class="card" style="padding:16px 18px 14px">
+      <div class="card-head"><div><h3>七步训练流水线</h3><p class="sub">训练配置真源：<code>configs/grpo/libero_g05_base_ar_lora_grpo_task9_10k_4090.yaml</code> + <code>configs/task/libero_g05_base_ar_rl_bf16.yaml</code></p></div></div>
+      <div class="pipeline">
+        <div class="pipe-step"><div class="num">1</div><h4>提示状态采集</h4><p>task9（开炉子）官方 init states <b>0–3</b>，回放 demo 到 steps <b>10 / 25 / 40 / 55</b> → <b>16 个训练提示</b>；init state <b>4</b> 同样 4 个状态 → <b>4 个验证提示</b>。每个提示含 exterior + wrist 256×256、state7 与 gripper hold 命令。</p></div>
+        <div class="pipe-step"><div class="num">2</div><h4>观测 / Prompt 缓存</h4><p>用 G0.5 processor 生成约 <b>156 token</b> prompt（含 2 相机图像）；视觉塔、文本 embed、proprio 都冻结，因此启动时算一次 <b>frozen prompt embedding</b> 并缓存；之后采样和 teacher-forcing 不再重复图像编码。</p></div>
+        <div class="pipe-step"><div class="num">3</div><h4>G0.5 base AR 策略</h4><p><code>G05PolicyQwen35</code>，未微调 <code>g05-base</code>（2.86B，冻结）+ LoRA rank16/alpha32（187 层，20.89M 参数）；bf16 权重常驻；输出 32-step action chunk 的离散 AR token。</p></div>
+        <div class="pipe-step"><div class="num">4</div><h4>采样 G=8 候选轨迹</h4><p>每步循环一个训练提示，replicate G=8 条候选；temperature=1.0、top_k=0、top_p=1.0。约束动作语法固定为 <code>&lt;right_control_0&gt; + 8 codes + &lt;right_control_1&gt; + 8 codes = 18 tokens</code>（marker 强制、loss_mask 关；只在 4096 codebook 上采样）；解码后取前 <b>L_e=10</b> 步 7D OSC 动作。</p></div>
+        <div class="pipe-step"><div class="num">5</div><h4>世界模型打分</h4><p>冻结 task9 v3.3 best@23k：VJEPA 2-AC ViT-g → <code>ACValuePredictorV31.encode(v, state7)</code> → <code>transition</code>（候选 10 步动作）→ process head；每条候选奖励 <b>R<sub>i</sub> = p₁ − p₀</b>（预测过程分增量）。</p></div>
+        <div class="pipe-step"><div class="num">6</div><h4>GRPO + KL 更新 LoRA</h4><p>同提示 G=8 组内标准化：<b>A<sub>i</sub>=(R<sub>i</sub>−mean)/std</b>，过滤零方差组；Token 级 clipped surrogate（clip=0.2，单次 on-policy 更新 ratio≡1）+ k3 reference KL；自适应 β target 0.05，只对 16 个 code token 计算 loss；AdamW lr 5e-5 cosine→5e-6，grad clip 1.0。</p></div>
+        <div class="pipe-step"><div class="num">7</div><h4>验证 &amp; 闭环</h4><p>每 1000 步在 4 个验证提示上固定 seed × G=8 评测 WM 奖励，保存 <code>lora_best.pt</code>；10k 步后启动 LIBERO-Goal task9 held-out init <b>20–39</b>，每 10 步推理一个 chunk、10 步 warmup、最多 300 环境步，对比 base / zero-init / RL final / RL best。</p></div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+      <div class="card-head"><div><h3>训练/验证 Prompt 状态（外相机 256×256 图像）</h3><p class="sub">16 个训练提示来自 init 0–3 × steps 10/25/40/55；4 个验证提示来自 init 4 × steps 10/25/40/55。每一步随机/固定 seed 取 8 条候选动作，用世界模型在相同当前帧与 state7 上比较。</p></div></div>
+      <div class="prompt-split">
+        <div>
+          <div class="eyebrow" style="margin:0 0 6px">TRAIN PROMPTS · 16（init states 0–3）</div>
+          <div class="prompt-grid" id="promptGridTrain"></div>
+        </div>
+        <div>
+          <div class="eyebrow" style="margin:0 0 6px">EVAL PROMPTS · 4（init 4）</div>
+          <div class="prompt-grid eval-grid" id="promptGridEval"></div>
+          <p class="section-note">验证提示只用于每 1000 步的固定提示 WM 奖励诊断与 best adapter 选择，不参与梯度更新；闭环评测使用完全未见的 init states 20–39。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col wide-left">
+      <div class="card table-card" style="margin-bottom:0">
+        <div class="card-head"><div><h3>完整超参数与训练配置</h3><p class="sub">全部来自运行时的 effective config；没有隐藏环境变量。</p></div></div>
+        <div class="table-scroll" style="max-height:none"><div class="kv-grid" id="methodConfig"></div></div>
+      </div>
+      <div class="card" style="padding:16px 18px 14px;margin-bottom:0">
+        <div class="card-head"><div><h3>关键公式 &amp; 训练语义</h3><p class="sub">为什么是 8 条、为什么单次更新 ratio=1、为什么约束 18 token。</p></div></div>
+        <div class="formula-box">
+<span class="hl">Reward</span>  R<sub>i</sub> = p<sub>WM</sub>(ẑ<sub>t+10</sub>) − p<sub>WM</sub>(z<sub>t</sub>)   &nbsp;(i=1..8, same prompt)<br>
+<span class="hl">Advantage</span> A<sub>i</sub> = (R<sub>i</sub> − mean(R)) / (std(R) + 1e-6)<br>
+<span class="hl">GRPO</span> L = −mean<sub>t</sub>[ min(r<sub>t</sub>A<sub>i</sub>, clip(r<sub>t</sub>,1±0.2)A<sub>i</sub>) ]<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ β · k3( log π<sub>ref</sub> − log π<sub>θ</sub> )<br>
+r<sub>t</sub> = exp(log π<sub>θ</sub>(a<sub>t</sub>) − log π<sub>old</sub>(a<sub>t</sub>))
+        </div>
+        <ul class="note-list">
+          <li><b>单次 on-policy 更新</b>：每组采样后立刻更新一次，<code>old_logp = detach(current_logp)</code>，所以 ratio≡1、clip_frac=0；这不是 clip 失效，而是单步 on-policy 的精确值；clip 逻辑由 CPU 单测覆盖。</li>
+          <li><b>为什么 G=8</b>：组内相对优势不需要 critic，8 条候选给同一状态提供 8 个世界模型分数，减均值除标准差得到相对好坏；零方差组（没区分度）跳过。</li>
+          <li><b>为什么约束 18 token</b>：base 预训练会同时生成 left_control + right_control（36–39 tokens），但 LIBERO 只用 right_control（right_ee_pose）；固定 marker + 只采样 4096 action codebook，16 个 code token 参与 loss，2 个 marker 不计 loss，gripper 使用 hold sentinel。训练和闭环 serving 使用同一语法。</li>
+          <li><b>为什么自适应 KL</b>：固定 β=0.02 + lr 5e-5 在早期尝试中 75 步 KL 升到 &gt;2；改为每步把 k3 KL 与 target 0.05 比较，按 ×1.5 调整 β∈[0.05,5]，base 全 10k 步稳定完成。</li>
+          <li><b>为什么缓存 prompt embedding</b>：LoRA 只在 VLM 层，视觉塔/文本 embed/proprio 冻结；缓存一次后每次只跑 VLM，单步从 ~1.5s 降到 ~0.81s。</li>
+          <li><b>WM 奖励不是真实成功</b>：世界模型只在固定提示的潜空间预测进度增量；其动作排序历史指标较弱（500 点 Top-1 67.4% &lt; always-correct 73.4%），直接拿来做 RL 奖励容易被 hack——这正是本次闭环退化的核心教训。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 2. Curves ===================== -->
+  <section class="panel" id="panel-curves">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">TRAINING CURVES &amp; SINGLE-STEP EXPLORER</div>
+        <h2>10,000 步训练曲线与一次 GRPO 更新的单步拆解</h2>
+        <p class="sub">蓝线为训练 WM 奖励滑动平均（每步 1 个提示 × G=8），绿点为每 1000 步固定验证提示（4 prompts × G=8，固定 seed）的 WM 奖励；右侧展示 KL/β、梯度/学习率。下面 Step Explorer 可以逐帧查看每一步的 8 条候选分数与相对优势。</p>
+      </div>
+    </div>
+    <div class="summary-row" id="curveSummary"></div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>WM Reward：训练滑动平均 vs 固定验证提示</h3><p class="sub">训练 reward 是单步当前提示的组均值（提示不同尺度差异大，所以画窗口 100 滑动平均）；验证点是 4 个固定验证提示 × G=8 的均值（更可比）。</p></div></div>
+      <div class="chart tall" id="chartReward"></div>
+    </div>
+    <div class="two-col">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>KL(k3) 与自适应 β</h3><p class="sub">红线=训练 KL 滑动平均；橙线=approx KL；紫色虚线=当前 β（右轴）；灰线=target 0.05。β 在 [0.05, 5] 内按 KL 自动调。</p></div></div>
+        <div class="chart" id="chartKL"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>梯度范数与学习率</h3><p class="sub">grad_norm 在 clip 前记录；lr 从 5e-5 cosine 衰减到 5e-6；每步只有 LoRA 20.89M 参数参与优化。</p></div></div>
+        <div class="chart" id="chartGradLr"></div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-head">
+        <div><h3>单步拆解 · Step Explorer：第 <span id="stepTitleNum">1000</span> 步的 8 条候选轨迹打分</h3><p class="sub">每一步只抽 1 个训练提示 × G=8 条候选；这里显示该步 prompt 图像、WM 分数、组内相对优势、KL/β/梯度/各阶段耗时。</p></div>
+      </div>
+      <div class="step-controls">
+        <span class="sub">选中 step</span>
+        <input type="range" id="stepSlider" min="1" max="10000" step="1" value="1000">
+        <input type="number" id="stepNumber" min="1" max="10000" step="1" value="1000">
+        <span class="sub">/ 10000</span>
+      </div>
+      <div class="explorer-grid">
+        <div class="explorer-left">
+          <img id="explorerImg" alt="prompt frame" src="">
+          <div class="cap" id="explorerCaption">—</div>
+          <div class="explorer-metrics" id="explorerMetrics"></div>
+        </div>
+        <div>
+          <div class="step-readout" id="stepReadout">—</div>
+          <div class="explorer-charts">
+            <div class="chart" id="chartCandReward"></div>
+            <div class="chart" id="chartCandAdv"></div>
+          </div>
+          <p class="section-note">读法：左图 8 根柱是同一提示 8 条候选的世界模型奖励 R<sub>i</sub>；右图是对应的组内相对优势 A<sub>i</sub>（已减均值除标准差），A&gt;0 的候选更新中被提高 logprob，A&lt;0 被降低。每步实际只做一次 optimizer 更新；损失=policy loss + β·KL，只有 16 个 right_control code token 参与 loss（2 个 marker 不计）。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card table-card">
+      <div class="card-head"><div><h3>固定验证提示 WM 奖励历史</h3><p class="sub">每 1000 步在 init 4 的 4 个状态上，用相同 sampling seed、G=8 评测；训练器据此保存 lora_best.pt。</p></div></div>
+      <div class="table-scroll"><table class="metric-table" id="valTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== 3. GPU ===================== -->
+  <section class="panel" id="panel-gpu">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">GPU UTILIZATION &amp; THROUGHPUT</div>
+        <h2>GPU 利用率与训练吞吐优化：bf16 权重常驻 + 约束动作语法</h2>
+        <p class="sub">按 <code>train-perf-tuning</code> / <code>gpu-profiling</code> 方法先建稳态基线、再做单变量优化与数值/功能验收。基线：G0.5 base fp32 + 无约束 36–39 token；优化：bf16 权重常驻 + LIBERO right_control 约束 18 token + GC freeze + 缓存 prompt 与单次 on-policy 前向。</p>
+      </div>
+    </div>
+    <div class="summary-row" id="gpuSummary"></div>
+    <div class="two-col">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>步时 &amp; 采样解码耗时</h3><p class="sub">25 步稳态均值，排除第 1 步 warmup。</p></div></div>
+        <div class="chart" id="chartPerfTimes"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>GPU 利用率（nvidia-smi 0.2s 采样）</h3><p class="sub">精确稳态窗口（去首尾 0.5s）：mean / P90 GPU-Util；平均功率在下方。</p></div></div>
+        <div class="chart" id="chartPerfGpu"></div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>峰值显存</h3><p class="sub">torch.cuda.max_memory_allocated；bf16 权重让 2.86B base 显存从 ~26 GB 降到 ~15 GB。</p></div></div>
+        <div class="chart" id="chartPerfMem"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>单步阶段耗时拆解（优化前后）</h3><p class="sub">prefill / sample decode / decode_ar / WM reward / TF current / TF ref / backward / optimizer；单位秒。</p></div></div>
+        <div class="chart" id="chartPerfStages"></div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="card table-card">
+        <div class="card-head"><div><h3>三组配置性能对比（稳态）</h3><p class="sub">A：fp32 权重 + 无约束；B：bf16 权重 + 无约束；C：bf16 + 约束 18 token + GC freeze。GPU util / power 为 C 与 B 的外部采样。</p></div></div>
+        <div class="table-scroll"><table class="metric-table" id="perfTable"></table></div>
+      </div>
+      <div class="card" style="padding:16px 18px 14px;margin-bottom:0">
+        <div class="card-head"><div><h3>做了什么 &amp; 负结果地图</h3><p class="sub">详细版见 GPU 优化报告。</p></div></div>
+        <ul class="note-list" id="optMeasures"></ul>
+        <div class="neg-box" style="margin-top:10px"><b>未采用 / 负结果：</b><ul id="optNegative" style="margin:5px 0 0;padding-left:17px;"></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 4. Closed loop ===================== -->
+  <section class="panel" id="panel-closed">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">HELD-OUT CLOSED-LOOP EVALUATION</div>
+        <h2>闭环推理测试：base 16/20 → RL 1/20 · 一个明确的负结果</h2>
+        <p class="sub">协议：LIBERO-Goal task9 <code>turn on the stove</code>，held-out init states 20–39（不在训练/验证提示中），每个模型 20 trials；每 10 步推理一个动作 chunk，10 步 dummy warmup，最多 300 环境步，env resolution 256，num_parallel=8；策略 server 通过同一 task config/约束语法加载 base 或 base+LoRA。</p>
+      </div>
+    </div>
+    <div class="summary-row" id="closedSummary"></div>
+    <div class="neg-box" id="closedVerdict" style="margin-bottom:13px"></div>
+    <div class="two-col">
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>闭环成功率（20 held-out trials）</h3><p class="sub">成功 = LIBERO 环境 task9 判定 done；失败会跑满 310 环境步（10 warmup + 300 max）。</p></div></div>
+        <div class="chart" id="chartClRate"></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><div><h3>成功步数 vs 全部 trial 步数</h3><p class="sub">失败 trial 计 310 步；RL final 唯一成功 trial 用了 78 步，但成功率只有 5%。</p></div></div>
+        <div class="chart" id="chartClSteps"></div>
+      </div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>逐 init state 环境步数（x = init state 20–39，y = 环境步数，hover 含成功/失败）</h3><p class="sub">同一 init state 上对比 Base / Zero-init / RL final / RL best；310 = 失败跑满。</p></div></div>
+      <div class="chart tall" id="chartClTrials"></div>
+    </div>
+    <div class="card table-card">
+      <div class="card-head"><div><h3>逐 trial 明细（20 个 held-out init states）</h3><p class="sub">✅ 成功 / ❌ 失败；括号内为环境步数；模型列可点击无；数据来自 <code>closed_loop_summary.json</code>。</p></div></div>
+      <div class="table-scroll" style="max-height:520px"><table class="metric-table" id="trialTable"></table></div>
+    </div>
+    <div class="card" style="padding:16px 18px 14px;margin-bottom:13px">
+      <div class="card-head"><div><h3>为什么 RL 把闭环从 80% 弄到 5%？</h3><p class="sub">不是加载 bug，是奖励信号与策略漂移问题。</p></div></div>
+      <ul class="note-list">
+        <li><b>Zero-init LoRA 对照排除 serving/加载故障</b>：把 LoRA B 矩阵全置 0 保存成同样的 adapter 文件，按完全相同 task config 加载，闭环 <b>17/20 (85%)</b>、平均成功 133.4 步，与 base 16/20 (80%) 同量级；RL final 1/20 / RL best 0/20 是训练后 adapter 的策略变化。</li>
+        <li><b>世界模型奖励是弱信号且容易被 hack</b>：该 task9 v3.3 WM 在既有 500 点动作排序评测中 Top-1 67.4%、低于 always-correct 73.4%，Spearman 仅 0.355；固定 16 个训练提示上把 WM 预测进度增量直接当 reward，G0.5 base 会学会提高 WM 分数但产生闭环上无效/破坏性的动作。</li>
+        <li><b>base 本身已经有通用操作能力</b>：在相同约束语法 + bf16 task config 下，未微调 base 就能完成 16/20 task9（80%）；10k 步无约束 RL 更新把它破坏成 1/20。对比上一轮 AR20k 微调权重（本来就 50/50=100% 官方任务9、对动作分布更稳），同样 WM 奖励 RL 反而保持 20/20 并把成功步数 90.7→84.6（−6.7%, p=0.0195）——说明 base 对弱奖励更脆弱。</li>
+        <li><b>KL 只约束「离 base 多远」，不保证「动作在环境里更好」</b>：自适应 KL target=0.05 把 KL 控制住、训练稳定，但 18 个 token 的 LoRA 更新足以让闭环动作分布从成功区域漂移到失败区域；固定验证 WM 奖励的 10 个点（0.112→0.14 区间波动）也没有单调对应闭环。</li>
+      </ul>
+      <div class="ok-box" style="margin-top:10px"><b>如何避免 / 下一步：</b>① 用环境成功/更可靠 verifier 作为筛选或奖励（至少做 reward ensemble / success filter）；② 保留 base 的 SFT anchor / 更强 KL 或更小 LoRA/更少步数；③ 用闭环或 held-out 真实轨迹做早停/模型选择，而不是 WM progress 单指标；④ 先把 WM reward 的 Top-1/Spearman 提升到显著超过 always-correct，再考虑纯 WM reward RL。</div>
+    </div>
+    <div class="card table-card">
+      <div class="card-head"><div><h3>对照：上一轮 AR20k 权重（非 base）同样 WM 奖励 RL 的结果</h3><p class="sub">来自 <code>results/task9_rl_closed_loop/</code>（相同 held-out init 20–39，20 trials，10-step chunk）；说明不是 RL 框架完全坏了，而是 base + 弱 WM reward 的组合不稳。</p></div></div>
+      <div class="table-scroll" style="max-height:none"><table class="metric-table" id="priorTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== 5. Reports ===================== -->
+  <section class="panel" id="panel-reports">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">REPORTS, ARTIFACTS &amp; REPRODUCE</div>
+        <h2>报告、配置与复现方式</h2>
+        <p class="sub">所有数字都来自本次运行目录与闭环结果；本页为静态自包含网页，依赖 Plotly、data.js 与 prompt 缩略图。</p>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="card" style="padding:16px 18px 14px">
+        <div class="card-head"><div><h3>报告与配置文件</h3><p class="sub">点击在新标签打开原始 Markdown / YAML / JSON。</p></div></div>
+        <div id="reportsGrid" style="display:grid;gap:9px"></div>
+      </div>
+      <div class="card" style="padding:16px 18px 14px">
+        <div class="card-head"><div><h3>产物路径</h3><p class="sub">本地文件路径（GalaxeaVLA / shared smoke）。</p></div></div>
+        <div class="kv-grid" id="artifactPaths"></div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="card" style="padding:16px 18px 14px">
+        <div class="card-head"><div><h3>复现命令</h3><p class="sub">10k base RL / 闭环对比 / GPU 优化短探针。</p></div></div>
+        <div class="formula-box">cd /root/workspace/GalaxeaVLA &amp;&amp; source .env<br>
+# 1) base 10k LoRA-GRPO（约 2.4h，RTX 4090，~0.81s/step）<br>
+CONFIG_YAML=configs/grpo/libero_g05_base_ar_lora_grpo_task9_10k_4090.yaml \<br>
+&nbsp;&nbsp;RUN_ID=g05_base_ar_lora_grpo_task9_10k_20261229 bash scripts/run/grpo_g05_ar.sh<br>
+# 2) held-out init 20–39 闭环对比（base / zero-init / RL final / RL best）<br>
+CKPT=/mnt/shared/models/G05/g05-base/checkpoints/model_state_dict.pt \<br>
+TASK_CONFIG=configs/task/libero_g05_base_ar_rl_bf16.yaml \<br>
+ADAPTER=.../lora_adapter.pt BEST=.../lora_best.pt INIT_START=20 TRIALS=20 PARALLEL=8 \<br>
+&nbsp;&nbsp;bash scripts/run/eval_g05_closed_loop_compare.sh<br>
+# 3) GPU 性能短跑（验证 25 步稳态）<br>
+.venv/bin/python scripts/grpo_g05_ar.py --config configs/grpo/libero_g05_base_ar_lora_grpo_task9_10k_4090.yaml \<br>
+&nbsp;&nbsp;--run-dir /tmp/g05_perf_probe --max-steps 25</div>
+      </div>
+      <div class="card" style="padding:16px 18px 14px">
+        <div class="card-head"><div><h3>口径与限制</h3><p class="sub">避免误读本次结果。</p></div></div>
+        <ul class="note-list">
+          <li><b>训练数据只有 16 个提示状态</b>（task9 init 0–3 × 4 阶段），不是完整 LIBERO；验证只有 init 4 × 4 状态；闭环才是独立 held-out init 20–39。</li>
+          <li><b>世界模型 reward 不是环境成功</b>：R=p(ẑ₁₀)−p(z₀) 是固定 WM 的潜空间过程分增量；WM 不接收闭环反馈，也不会生成像素。</li>
+          <li><b>单 seed、单次 20 trial 闭环</b>：成功率的统计分辨率有限（1/20=5%），但 80%→5% 差距远大于采样噪声；zero-init 对照 17/20 进一步排除加载路径问题。</li>
+          <li><b>bf16 + 约束语法</b>已在训练和闭环 serving 共用同一 task config；与 fp32/无约束 base 的差异属于 L1 精度/动作空间约定，不是数值 bug。</li>
+          <li><b>GPU 利用率</b>：mean 51.2→53.8%（+2.6pp），P90 70.8→80.6%（+9.8pp），功率 203→223W；采样仍是 17-token 串行 VLM decode（batch 8），平均 util 受限；吞吐提升主要体现为 1.86× 步时/2.46× 采样加速与显存下降。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="pagefoot">
+  <span>GalaxeaVLA × vla-wm · G0.5 base task9 WM LoRA-GRPO viewer</span>
+  <span>10,000 steps · RTX 4090 · bf16 + 18-token grammar · 2026-12-29</span>
+</footer>
+
+<script src="assets/plotly.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
